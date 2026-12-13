@@ -1,0 +1,494 @@
+import { createPortal } from 'react-dom';
+import { cloneElement, useEffect, useId, useRef, useState, type ReactElement } from 'react';
+import { CalendarClock, Image, LayoutTemplate, Pause, Play, RefreshCw } from 'lucide-react';
+import type { MediaItem, Playlist, SignageSettings } from '@/lib/db';
+import {
+  addLayoutSlot, EMPTY_LAYOUT_CONFIG, formatIst, getActiveLayout, LAYOUT_LABELS, parseIstDateTime,
+  parseStream, selectShopMedia, SHOP_LAYOUT,
+  type LayoutConfig, type ScreenLayout, type ShopSource, type StreamSource, type WindowSource,
+} from '@/lib/screenLayout';
+import type { YouTubePlaylist } from '@/lib/db';
+import { fallbackImageUrl, publishLayout, uploadFallbackImage } from '@/lib/screenLayoutStore';
+import { usePublishedLayout } from '@/lib/usePublishedLayout';
+import LayoutPlayback from './LayoutPlayback';
+import { ScreenNowPlaying } from '@/lib/ScreenPlaybackStatus';
+import LayoutCardPicker from './LayoutCardPicker';
+import { ThemedDateTimePicker, ThemedFileButton, ThemedSelect } from './ThemedControls';
+
+const field = 'min-w-0 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus-visible:outline-2 focus-visible:outline-yellow-400';
+const secondary = 'rounded-lg border border-zinc-700 px-3.5 py-2.5 text-sm font-semibold hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-yellow-400 disabled:opacity-40';
+const primary = 'flex items-center justify-center gap-2 rounded-lg bg-yellow-400 px-4 py-2.5 text-sm font-bold text-black hover:bg-yellow-300 focus-visible:outline-2 focus-visible:outline-yellow-200 disabled:opacity-40';
+
+function Field({ label, children }: { label: string; children: ReactElement<{ id?: string }> }) {
+  const id = useId();
+  return <div className="grid gap-1.5 text-sm text-zinc-300"><label htmlFor={id}>{label}</label>{cloneElement(children, { id })}</div>;
+}
+
+function WindowPicker({
+  title,
+  value,
+  playlists,
+  assets,
+  youtubePlaylists,
+  onChange,
+}: {
+  title: string;
+  value: WindowSource;
+  playlists: Playlist[];
+  assets: MediaItem[];
+  youtubePlaylists: YouTubePlaylist[];
+  onChange: (source: WindowSource) => void;
+}) {
+  const shopValue = value.kind === 'shop' && value.shop ? `${value.shop.kind}:${value.shop.id}` : '';
+  return (
+    <div className="space-y-2 rounded-2xl border border-zinc-800 bg-zinc-950/50 p-3">
+      <p className="text-xs font-bold uppercase tracking-wider text-zinc-300">{title}</p>
+      <div role="radiogroup" aria-label={`${title} source`} className="grid grid-cols-2 gap-1 rounded-xl border border-zinc-800 bg-zinc-950/60 p-1">
+        {([
+          { value: 'youtube', label: 'YouTube' },
+          { value: 'shop', label: 'Shop photo/video' },
+        ] as const).map(option => {
+          const active = value.kind === option.value;
+          return (
+            <button
+              key={option.value}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => onChange(option.value === 'youtube'
+                ? { kind: 'youtube', playlistId: youtubePlaylists[0]?.id ?? '' }
+                : { kind: 'shop', shop: null })}
+              className={`cursor-pointer rounded-lg px-2 py-2 text-xs font-bold transition-all ${
+                active ? 'bg-yellow-500 text-black' : 'text-zinc-400 hover:bg-zinc-900 hover:text-white'
+              }`}
+            >
+              {option.label}
+            </button>
+          );
+        })}
+      </div>
+      {value.kind === 'youtube' ? (
+        <ThemedSelect
+          value={value.playlistId}
+          label={`${title} YouTube playlist`}
+          options={youtubePlaylists.length
+            ? youtubePlaylists.map(item => ({ value: item.id, label: item.name }))
+            : [{ value: '', label: 'No YouTube playlist yet' }]}
+          onChange={playlistId => onChange({ kind: 'youtube', playlistId })}
+        />
+      ) : (
+        <ThemedSelect
+          value={shopValue}
+          label={`${title} shop media`}
+          options={[
+            { value: '', label: 'Active shop playlist' },
+            ...playlists.map(item => ({ value: `playlist:${item.id}`, label: item.name, group: 'Playlists' })),
+            ...assets.map(item => ({ value: `asset:${item.id}`, label: item.name, group: 'Media library' })),
+          ]}
+          onChange={next => {
+            const split = next.indexOf(':');
+            const selection: ShopSource = split < 0 ? null : { kind: next.slice(0, split) as 'asset' | 'playlist', id: next.slice(split + 1) };
+            onChange({ kind: 'shop', shop: selection });
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+interface Props {
+  playlists: Playlist[];
+  assets: MediaItem[];
+  activeItems: MediaItem[];
+  settings: SignageSettings;
+  visible: boolean;
+}
+
+export default function ScreenLayoutControl({ playlists, assets, activeItems, settings, visible }: Props) {
+  const { published, status, error, accept, refresh } = usePublishedLayout();
+  const config = published?.config ?? EMPTY_LAYOUT_CONFIG;
+  const [draft, setDraft] = useState<ScreenLayout>(SHOP_LAYOUT);
+  const [streamType, setStreamType] = useState<StreamSource['type']>('youtube');
+  const [sourceInput, setSourceInput] = useState('');
+  const youtubePlaylists: YouTubePlaylist[] = (() => {
+    try {
+      const raw = settings.youtube_playlists;
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  })();
+  const defaultTop: WindowSource = { kind: 'youtube', playlistId: youtubePlaylists[0]?.id ?? '' };
+  const defaultBottom: WindowSource = { kind: 'shop', shop: null };
+  const [startInput, setStartInput] = useState('');
+  const [endInput, setEndInput] = useState('');
+  const [now, setNow] = useState(Date.now);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
+  const [image, setImage] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [topPaused, setTopPaused] = useState(false);
+  const [bottomPaused, setBottomPaused] = useState(false);
+  const canPublish = Boolean(published && status === 'ready');
+  const pendingDisabled = !canPublish || busy;
+  const scheduled = getActiveLayout(config, now);
+  const draftStream = draft.mode === 'shop' ? null : parseStream(streamType, sourceInput);
+  const shop = selectShopMedia(draft.shop, playlists, assets, activeItems);
+  const fallbackUrl = fallbackImageUrl(config.fallback);
+
+  // Sync editor draft from the published layout only on first load.
+  // After Apply the draft already matches the server, so re-syncing would
+  // remount the preview and make the whole UI flash.
+  const syncedRevisionRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!published) return;
+    if (syncedRevisionRef.current !== null) return;
+    syncedRevisionRef.current = published.revision;
+    const active = getActiveLayout(published.config, Date.now()).layout;
+    const source = active ?? published.config.defaultLayout ?? published.config.override;
+    if (source) {
+      setDraft(source);
+      setStreamType(source.stream?.type ?? 'youtube');
+      setSourceInput(source.stream?.value ?? '');
+      setTopPaused(Boolean(source.topPaused));
+      setBottomPaused(Boolean(source.bottomPaused));
+    }
+  }, [published]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!image) {
+      setImagePreview(null);
+      return;
+    }
+    const url = URL.createObjectURL(image);
+    setImagePreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [image]);
+
+  const perform = async (action: () => Promise<void>, success: string) => {
+    setBusy(true);
+    setNotice(null);
+    try {
+      await action();
+      setNotice({ text: success });
+    } catch (failure) {
+      setNotice({ text: failure instanceof Error ? failure.message : 'The request failed. Try again.', error: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const mutate = (change: (current: LayoutConfig) => LayoutConfig | Promise<LayoutConfig>, message: string) => {
+    if (!published || !canPublish || busy) return;
+    void perform(async () => {
+      const next = await change(published.config);
+      const row = await publishLayout(next, published);
+      accept(row);
+    }, message);
+  };
+
+  function validatedDraft(): ScreenLayout {
+    const checkShop = (shop: ShopSource, label: string) => {
+      if (shop?.kind === 'playlist' && !playlists.some(item => item.id === shop.id)) {
+        throw new Error(`Select an available shop playlist for ${label}.`);
+      }
+      if (shop?.kind === 'asset' && !assets.some(item => item.id === shop.id && /^(https?:\/\/|\/api\/)/.test(item.url))) {
+        throw new Error(`Choose an uploaded server asset for ${label}. A local-only file is unavailable on the TV.`);
+      }
+    };
+    const checkWindow = (window: WindowSource | undefined, label: string) => {
+      if (!window) return;
+      if (window.kind === 'youtube' && !window.playlistId) {
+        throw new Error(`Create a YouTube playlist first, then select it for ${label}.`);
+      }
+      if (window.kind === 'shop') checkShop(window.shop, label);
+    };
+
+    if (draft.mode === 'split') {
+      checkWindow(draft.topWindow ?? defaultTop, 'the top window');
+      checkWindow(draft.bottomWindow ?? defaultBottom, 'the bottom window');
+      return {
+        ...draft,
+        topWindow: draft.topWindow ?? defaultTop,
+        bottomWindow: draft.bottomWindow ?? defaultBottom,
+        stream: null,
+      };
+    }
+    if (draft.mode !== 'shop' && !draftStream) throw new Error('Enter a valid YouTube video or HTTPS HLS URL.');
+    checkShop(draft.shop, 'shop media');
+    return { ...draft, stream: draftStream };
+  }
+
+  function copyLayout(layout: ScreenLayout) {
+    setDraft(layout);
+    setStreamType(layout.stream?.type ?? 'youtube');
+    setSourceInput(layout.stream?.value ?? '');
+  }
+
+  return (
+    <div className="w-full space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-yellow-400"><LayoutTemplate size={17} /><h2 className="text-base font-semibold text-white">Screen Layout</h2></div>
+        <a href="./screen/" target="_blank" rel="noopener noreferrer" className={secondary}>Open TV Screen</a>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800/70 bg-zinc-950/60 px-3 py-2 text-xs">
+        <p className="min-w-0 flex-1 truncate text-zinc-400">
+          <span className="font-semibold text-white">{scheduled.layout ? LAYOUT_LABELS[scheduled.layout.mode] : 'Existing playback settings'}</span>
+          <span className="text-zinc-500"> · {scheduled.reason}{scheduled.next ? ` · Next ${formatIst(scheduled.next)}` : ''} · Rev {published?.revision ?? '–'}</span>
+        </p>
+        <div className="flex flex-wrap gap-1.5">
+          <button className="rounded-lg border border-zinc-700 px-2.5 py-1.5 text-xs font-semibold hover:bg-zinc-800 disabled:opacity-40" disabled={!scheduled.layout} onClick={() => {
+            if (scheduled.layout) copyLayout(scheduled.layout);
+          }}>Copy</button>
+          <button className="rounded-lg border border-zinc-700 px-2.5 py-1.5 text-xs font-semibold hover:bg-zinc-800" onClick={refresh}><RefreshCw size={12} className="mr-1 inline" />Refresh</button>
+        </div>
+      </div>
+
+      {visible && <ScreenNowPlaying revision={published?.revision} />}
+
+      {error && <p role="alert" className="text-sm text-amber-300">{error}</p>}
+
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(225px,310px)]">
+        <div className="space-y-4">
+          <div className="grid gap-1.5 text-sm text-zinc-300">
+            <span id="layout-picker-label">Layout</span>
+            <LayoutCardPicker
+              value={draft.mode}
+              onChange={mode => setDraft(current => ({ ...current, mode, audio: mode === 'shop' ? 'shop' : 'stream' }))}
+            />
+          </div>
+          {draft.mode === 'split' && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <WindowPicker
+                title="Top window"
+                value={draft.topWindow ?? defaultTop}
+                playlists={playlists}
+                assets={assets}
+                youtubePlaylists={youtubePlaylists}
+                onChange={source => setDraft(current => ({ ...current, topWindow: source }))}
+              />
+              <WindowPicker
+                title="Bottom window"
+                value={draft.bottomWindow ?? defaultBottom}
+                playlists={playlists}
+                assets={assets}
+                youtubePlaylists={youtubePlaylists}
+                onChange={source => setDraft(current => ({ ...current, bottomWindow: source }))}
+              />
+            </div>
+          )}
+          {draft.mode === 'live' && (
+            <div className="grid gap-3 sm:grid-cols-[180px_minmax(0,1fr)]">
+              <div className="grid gap-1.5 text-sm text-zinc-300">
+                <span>Stream source</span>
+                <div role="radiogroup" aria-label="Stream source" className="grid grid-cols-2 gap-1 rounded-xl border border-zinc-800 bg-zinc-950/60 p-1">
+                  {([
+                    { value: 'youtube', label: 'YouTube' },
+                    { value: 'hls', label: 'HLS' },
+                  ] as const).map(option => {
+                    const active = streamType === option.value;
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => {
+                          setStreamType(option.value);
+                          setSourceInput('');
+                        }}
+                        className={`cursor-pointer rounded-lg px-2 py-2 text-xs font-bold transition-all ${
+                          active ? 'bg-yellow-500 text-black' : 'text-zinc-400 hover:bg-zinc-900 hover:text-white'
+                        }`}
+                      >
+                        {option.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <Field label={streamType === 'youtube' ? 'YouTube link or video ID' : 'HLS manifest URL'}>
+                <input className={field} value={sourceInput} onChange={event => setSourceInput(event.target.value)} placeholder={streamType === 'youtube' ? 'https://www.youtube.com/live/…' : 'https://your-stream.example/live.m3u8'} />
+              </Field>
+            </div>
+          )}
+          {draft.mode === 'split' && (
+            <div className="grid gap-1.5 text-sm text-zinc-300">
+              <span>Screen position</span>
+              <div role="radiogroup" aria-label="Screen position" className="grid grid-cols-2 gap-1 rounded-xl border border-zinc-800 bg-zinc-950/60 p-1">
+                {([
+                  { value: 'stream-top', label: 'Stream on top' },
+                  { value: 'shop-top', label: 'Shop on top' },
+                ] as const).map(option => {
+                  const active = (draft.splitPosition ?? 'stream-top') === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => setDraft(current => ({ ...current, splitPosition: option.value }))}
+                      className={`cursor-pointer rounded-lg px-2 py-2 text-xs font-bold transition-all ${
+                        active ? 'bg-yellow-500 text-black' : 'text-zinc-400 hover:bg-zinc-900 hover:text-white'
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+          <Field label="Shop media">
+            <ThemedSelect
+              value={draft.shop ? `${draft.shop.kind}:${draft.shop.id}` : ''}
+              label="Shop media"
+              options={[
+                { value: '', label: 'Active shop playlist' },
+                ...playlists.map(item => ({ value: `playlist:${item.id}`, label: item.name, group: 'Playlists' })),
+                ...assets.map(item => ({ value: `asset:${item.id}`, label: item.name, group: 'Media library' })),
+              ]}
+              onChange={value => {
+                const split = value.indexOf(':');
+                const selection: ShopSource = split < 0 ? null : { kind: value.slice(0, split) as 'asset' | 'playlist', id: value.slice(split + 1) };
+                setDraft(current => ({ ...current, shop: selection }));
+              }}
+            />
+          </Field>
+          <div className="grid gap-1.5 text-sm text-zinc-300">
+            <span>Audio</span>
+            <div role="radiogroup" aria-label="Audio" className={`grid gap-1 rounded-xl border border-zinc-800 bg-zinc-950/60 p-1 ${draft.mode === 'split' ? 'grid-cols-3' : 'grid-cols-2'}`}>
+              {([
+                ...(draft.mode === 'split' ? [{ value: 'stream', label: 'Stream' }] : []),
+                { value: 'shop', label: 'Shop' },
+                { value: 'muted', label: 'Muted' },
+              ] as const).map(option => {
+                const active = draft.audio === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => setDraft(current => ({ ...current, audio: option.value as ScreenLayout['audio'] }))}
+                    className={`cursor-pointer rounded-lg px-2 py-2 text-xs font-bold transition-all ${
+                      active ? 'bg-yellow-500 text-black' : 'text-zinc-400 hover:bg-zinc-900 hover:text-white'
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={`${primary} aria-disabled:opacity-40`} aria-disabled={pendingDisabled} onClick={() => mutate(current => ({ ...current, override: validatedDraft() }), 'Manual layout published.')}>Apply Now</button>
+            <button className={secondary} disabled={pendingDisabled} onClick={() => mutate(current => ({ ...current, defaultLayout: validatedDraft() }), 'Default layout published.')}>Set as Default</button>
+            <button className={secondary} disabled={pendingDisabled || !config.override} onClick={() => mutate(current => ({ ...current, override: null }), 'Schedule resumed.')}>Resume Schedule</button>
+          </div>
+        </div>
+        <div className="mx-auto w-full max-w-[310px] lg:sticky lg:top-2">
+          <div className="rounded-2xl border border-zinc-800 bg-zinc-950/80 p-3 shadow-2xl shadow-black/50 backdrop-blur">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold">Portrait Preview</h3>
+              <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-400">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+                Live linked
+              </span>
+            </div>
+            <div className="w-full overflow-hidden rounded-xl border border-zinc-700 bg-black" style={{ aspectRatio: '9 / 16' }}>
+              {visible
+                ? <LayoutPlayback layout={{ ...draft, stream: draftStream }} media={shop.items} settings={settings} transition={shop.transition} muted fallbackUrl={fallbackUrl} playlists={playlists} assets={assets} activeItems={activeItems} topPaused={topPaused} bottomPaused={bottomPaused} />
+                : <div className="grid h-full place-items-center p-3 text-center text-sm text-zinc-400">Preview paused</div>}
+            </div>
+            {draft.mode === 'split' && (
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !topPaused;
+                    setTopPaused(next);
+                    setDraft(current => ({ ...current, topPaused: next }));
+                  }}
+                  className="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-zinc-700 px-2 py-2 text-xs font-bold transition-all hover:bg-zinc-800"
+                  aria-label={topPaused ? 'Play top window' : 'Pause top window'}
+                >
+                  {topPaused ? <Play size={13} /> : <Pause size={13} />}
+                  {topPaused ? 'Play top' : 'Pause top'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !bottomPaused;
+                    setBottomPaused(next);
+                    setDraft(current => ({ ...current, bottomPaused: next }));
+                  }}
+                  className="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-zinc-700 px-2 py-2 text-xs font-bold transition-all hover:bg-zinc-800"
+                  aria-label={bottomPaused ? 'Play bottom window' : 'Pause bottom window'}
+                >
+                  {bottomPaused ? <Play size={13} /> : <Pause size={13} />}
+                  {bottomPaused ? 'Play bottom' : 'Pause bottom'}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <section className="space-y-3 rounded-xl border border-zinc-800 p-4" aria-label="Layout schedule">
+        <h3 className="flex items-center gap-2 font-semibold"><CalendarClock size={17} className="text-yellow-400" />Layout Schedule <span className="text-xs font-normal text-zinc-400">India Standard Time</span></h3>
+        <div className="grid items-end gap-3 md:grid-cols-[1fr_1fr_auto]">
+          <Field label="Starts"><ThemedDateTimePicker value={startInput} onChange={setStartInput} label="Schedule starts" /></Field>
+          <Field label="Ends"><ThemedDateTimePicker value={endInput} onChange={setEndInput} label="Schedule ends" /></Field>
+          <button className={primary} disabled={pendingDisabled} onClick={() => mutate(current => ({
+            ...current,
+            slots: addLayoutSlot(current.slots, {
+              id: crypto.randomUUID(), start: parseIstDateTime(startInput), end: parseIstDateTime(endInput), layout: validatedDraft(),
+            }),
+          }), 'Layout schedule published.')}>Schedule Layout</button>
+        </div>
+        {config.slots.length === 0 && <p className="text-sm text-zinc-400">No layout slots scheduled.</p>}
+        <ul className="divide-y divide-zinc-800">
+          {config.slots.map(slot => (
+            <li key={slot.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
+              <div><p className="font-semibold">{LAYOUT_LABELS[slot.layout.mode]}</p><p className="text-zinc-400">{formatIst(slot.start)} to {formatIst(slot.end)} IST</p></div>
+              <button className={secondary} disabled={pendingDisabled} onClick={() => mutate(current => ({ ...current, slots: current.slots.filter(item => item.id !== slot.id) }), 'Schedule slot removed.')}>Remove</button>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="space-y-3 rounded-xl border border-zinc-800 p-4" aria-label="Offline fallback image">
+        <h3 className="flex items-center gap-2 font-semibold"><Image size={17} className="text-yellow-400" />Offline Fallback Image</h3>
+        <p className="text-sm text-zinc-400">Publish a portrait image for a server outage. Device download confirmation requires the TV app.</p>
+        {(imagePreview || fallbackUrl) && <img src={imagePreview || fallbackUrl!} alt={imagePreview ? 'Draft fallback image' : 'Published fallback image'} className="h-40 max-w-full rounded-lg border border-zinc-800 bg-black object-contain" />}
+        <div className="flex flex-wrap items-end gap-3">
+          <Field label="JPG, PNG or WebP · up to 5 MB">
+            <ThemedFileButton
+              onFiles={files => setImage(files[0] ?? null)}
+              accept="image/jpeg,image/png,image/webp"
+              label={image ? image.name : 'Choose fallback image'}
+            />
+          </Field>
+          <button className={primary} disabled={pendingDisabled || !image} onClick={() => {
+            if (image) mutate(async current => ({ ...current, fallback: await uploadFallbackImage(image) }), 'Fallback image published to the server.');
+          }}>Publish Fallback Image</button>
+        </div>
+      </section>
+      {notice && createPortal(
+        <div className="pointer-events-none fixed inset-x-4 bottom-4 z-50 flex justify-center">
+          <p role={notice.error ? 'alert' : 'status'} className={`max-w-lg rounded-lg border px-4 py-3 text-sm shadow-lg ${notice.error ? 'border-red-700 bg-red-950 text-red-100' : 'border-green-700 bg-green-950 text-green-100'}`}>{notice.text}</p>
+        </div>,
+        document.body,
+      )}
+    </div>
+  );
+}

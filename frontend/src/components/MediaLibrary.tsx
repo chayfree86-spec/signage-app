@@ -1,0 +1,331 @@
+import { useEffect, useState } from 'react';
+import { Film, ImagePlus, Trash2, Upload, X } from 'lucide-react';
+import { deleteMediaItem, uploadMediaItem, type MediaItem, type Playlist } from '@/lib/db';
+import { ThemedFileButton } from './ThemedControls';
+
+interface Props {
+  assets: MediaItem[];
+  playlists: Playlist[];
+  reload: () => Promise<void>;
+}
+
+function ratioLabel(width: number, height: number): string {
+  if (!width || !height) return '';
+  const ratio = width / height;
+  const known: [number, string][] = [
+    [16 / 9, '16:9'],
+    [9 / 16, '9:16'],
+    [4 / 3, '4:3'],
+    [3 / 4, '3:4'],
+    [1, '1:1'],
+    [21 / 9, '21:9'],
+  ];
+  for (const [value, label] of known) {
+    if (Math.abs(ratio - value) < 0.03) return label;
+  }
+  const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
+  const divisor = gcd(width, height) || 1;
+  return `${Math.round(width / divisor)}:${Math.round(height / divisor)}`;
+}
+
+function MediaThumb({ asset, onOpen, onSize }: { asset: MediaItem; onOpen: () => void; onSize: (label: string) => void }) {
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const label = size ? ratioLabel(size.w, size.h) : '';
+
+  useEffect(() => {
+    if (label) onSize(label);
+  }, [label, onSize]);
+
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="group relative block w-full cursor-pointer overflow-hidden bg-black"
+      aria-label={`Preview ${asset.name}`}
+    >
+      {asset.type === 'video' ? (
+        <video
+          className="aspect-video w-full object-cover"
+          src={asset.url}
+          muted
+          preload="metadata"
+          onLoadedMetadata={event => setSize({ w: event.currentTarget.videoWidth, h: event.currentTarget.videoHeight })}
+        />
+      ) : (
+        <img
+          className="aspect-video w-full object-cover transition-transform group-hover:scale-105"
+          src={asset.url}
+          alt={asset.name}
+          loading="lazy"
+          onLoad={event => setSize({ w: event.currentTarget.naturalWidth, h: event.currentTarget.naturalHeight })}
+        />
+      )}
+      {label && (
+        <span className="absolute left-1.5 top-1.5 rounded bg-black/75 px-1.5 py-0.5 font-mono text-[9px] font-bold text-yellow-400 backdrop-blur-sm">
+          {label}
+        </span>
+      )}
+      {asset.type === 'video' && (
+        <span className="absolute inset-0 grid place-items-center bg-black/20">
+          <Film size={18} className="text-white drop-shadow" />
+        </span>
+      )}
+    </button>
+  );
+}
+
+export default function MediaLibrary({ assets, playlists, reload }: Props) {
+  const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState('');
+  const [error, setError] = useState('');
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [preview, setPreview] = useState<MediaItem | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+  const [uploadDone, setUploadDone] = useState(0);
+  const [uploadTotal, setUploadTotal] = useState(0);
+  const [typeFilter, setTypeFilter] = useState<'all' | 'image' | 'video'>('all');
+  const [ratioFilter, setRatioFilter] = useState('all');
+  const [ratios, setRatios] = useState<Record<string, string>>({});
+
+  const filtered = assets.filter(asset => {
+    if (typeFilter !== 'all' && asset.type !== typeFilter) return false;
+    if (ratioFilter !== 'all' && ratios[asset.id] !== ratioFilter) return false;
+    return true;
+  });
+  const ratioOptions = Array.from(new Set(Object.values(ratios))).sort();
+
+  useEffect(() => {
+    if (!preview) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPreview(null);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [preview]);
+
+  async function upload(files: File[]) {
+    if (!files.length) return;
+    setUploading(true);
+    setError('');
+    setUploadTotal(files.length);
+    setUploadDone(0);
+    const failed: string[] = [];
+    for (const [index, file] of files.entries()) {
+      setProgress(`Uploading ${index + 1} of ${files.length}: ${file.name}`);
+      try {
+        await uploadMediaItem(file);
+      } catch (failure) {
+        failed.push(`${file.name}: ${failure instanceof Error ? failure.message : 'Upload failed.'}`);
+      }
+      setUploadDone(index + 1);
+    }
+    await reload();
+    setError(failed.join(' '));
+    setProgress(`${files.length - failed.length} of ${files.length} files uploaded.`);
+    setUploading(false);
+  }
+
+  async function remove(asset: MediaItem) {
+    const names = playlists.filter(playlist => playlist.items.some(item => item.id === asset.id)).map(playlist => playlist.name);
+    const impact = names.length ? ` It will also be removed from: ${names.join(', ')}.` : '';
+    if (!window.confirm(`Remove "${asset.name}" from the media library?${impact}`)) return;
+    setError('');
+    setDeleting(asset.id);
+    try {
+      await deleteMediaItem(asset.id);
+      await reload();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Could not remove media.');
+    } finally {
+      setDeleting(null);
+    }
+  }
+
+  return (
+    <section
+      className="space-y-4"
+      aria-label="Media Library"
+      onDragEnter={event => { event.preventDefault(); setDragOver(true); }}
+      onDragOver={event => event.preventDefault()}
+      onDragLeave={event => { if (event.currentTarget === event.target) setDragOver(false); }}
+      onDrop={event => {
+        event.preventDefault();
+        setDragOver(false);
+        const files = Array.from(event.dataTransfer.files);
+        if (files.length) void upload(files);
+      }}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <h2 className="text-lg font-semibold">Media Library</h2>
+          <ThemedFileButton
+            onFiles={files => void upload(files)}
+            accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
+            multiple
+            label="Upload images or videos"
+            disabled={uploading}
+          />
+        </div>
+        <p className="text-[11px] text-zinc-500">Drag & drop files here, or click upload. Multiple files supported.</p>
+      </div>
+      {uploading && uploadTotal > 0 && (
+        <div className="space-y-1.5" role="status">
+          <div className="h-1.5 overflow-hidden rounded-full bg-zinc-900">
+            <div className="h-full rounded-full bg-yellow-500 transition-all" style={{ width: `${(uploadDone / uploadTotal) * 100}%` }} />
+          </div>
+          <p className="text-xs text-zinc-400">{progress}</p>
+        </div>
+      )}
+      {!uploading && progress && <p role="status" className="text-sm text-zinc-300">{progress}</p>}
+      {error && <p role="alert" className="rounded-lg border border-red-700 p-3 text-sm text-red-300">{error}</p>}
+      {dragOver && (
+        <div className="pointer-events-none fixed inset-3 z-40 grid place-items-center rounded-3xl border-2 border-dashed border-yellow-500 bg-black/70 backdrop-blur-sm">
+          <p className="text-sm font-bold uppercase tracking-widest text-yellow-400">Drop files to upload</p>
+        </div>
+      )}
+      {!assets.length && (
+        <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-zinc-800 bg-zinc-950/40 px-6 py-14 text-center">
+          <div className="grid h-14 w-14 place-items-center rounded-full border border-zinc-800 bg-zinc-900 text-yellow-400">
+            <ImagePlus size={24} />
+          </div>
+          <div>
+            <p className="text-sm font-semibold text-white">No media uploaded yet</p>
+            <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-zinc-500">
+              Upload shop images or videos here. They will appear in this library and can be added to any playlist.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <span className="flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+              <ImagePlus size={11} className="text-yellow-500" /> Images
+            </span>
+            <span className="flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+              <Film size={11} className="text-yellow-500" /> Videos
+            </span>
+          </div>
+          <ThemedFileButton
+            onFiles={files => void upload(files)}
+            accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
+            multiple
+            label="Upload images or videos"
+            disabled={uploading}
+            variant="primary"
+          />
+          <p className="flex items-center gap-1.5 text-[11px] text-zinc-600">
+            <Upload size={11} /> JPG, PNG, WebP, GIF, MP4, WebM or MOV up to 100 MB
+          </p>
+        </div>
+      )}
+      {assets.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <div role="radiogroup" aria-label="Filter by type" className="flex gap-1 rounded-xl border border-zinc-800 bg-zinc-950/60 p-1">
+            {([
+              { value: 'all', label: 'All' },
+              { value: 'image', label: 'Images' },
+              { value: 'video', label: 'Videos' },
+            ] as const).map(option => {
+              const active = typeFilter === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => setTypeFilter(option.value)}
+                  className={`cursor-pointer rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition-all ${
+                    active ? 'bg-yellow-500 text-black' : 'text-zinc-400 hover:bg-zinc-900 hover:text-white'
+                  }`}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
+          <div role="radiogroup" aria-label="Filter by ratio" className="flex flex-wrap gap-1 rounded-xl border border-zinc-800 bg-zinc-950/60 p-1">
+            <button
+              type="button"
+              role="radio"
+              aria-checked={ratioFilter === 'all'}
+              onClick={() => setRatioFilter('all')}
+              className={`cursor-pointer rounded-lg px-2.5 py-1.5 font-mono text-[11px] font-bold transition-all ${
+                ratioFilter === 'all' ? 'bg-yellow-500 text-black' : 'text-zinc-400 hover:bg-zinc-900 hover:text-white'
+              }`}
+            >
+              All ratios
+            </button>
+            {ratioOptions.map(ratio => {
+              const active = ratioFilter === ratio;
+              return (
+                <button
+                  key={ratio}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => setRatioFilter(ratio)}
+                  className={`cursor-pointer rounded-lg px-2.5 py-1.5 font-mono text-[11px] font-bold transition-all ${
+                    active ? 'bg-yellow-500 text-black' : 'text-zinc-400 hover:bg-zinc-900 hover:text-white'
+                  }`}
+                >
+                  {ratio}
+                </button>
+              );
+            })}
+          </div>
+          <span className="text-[11px] text-zinc-500">{filtered.length} of {assets.length} files</span>
+        </div>
+      )}
+      {assets.length > 0 && filtered.length === 0 && (
+        <p className="rounded-xl border border-zinc-800 bg-zinc-950/40 p-4 text-center text-xs text-zinc-500">
+          No files match this filter. Change the type or ratio filter.
+        </p>
+      )}
+      <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">
+        {filtered.map(asset => (
+          <article key={asset.id} className="overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950/60 transition-colors hover:border-zinc-700">
+            <MediaThumb asset={asset} onOpen={() => setPreview(asset)} onSize={label => setRatios(prev => (prev[asset.id] === label ? prev : { ...prev, [asset.id]: label }))} />
+            <div className="flex items-center justify-between gap-1.5 p-2">
+              <span className="min-w-0 truncate text-[11px] text-zinc-300" title={asset.name}>{asset.name}</span>
+              <button
+                className="grid h-6 w-6 shrink-0 cursor-pointer place-items-center rounded border border-zinc-700 text-red-300 transition-colors hover:bg-red-500/10 disabled:opacity-40"
+                disabled={Boolean(deleting)}
+                onClick={() => void remove(asset)}
+                title={`Remove ${asset.name}`}
+                aria-label={`Remove ${asset.name}`}
+              >
+                <Trash2 size={12} />
+              </button>
+            </div>
+          </article>
+        ))}
+      </div>
+
+      {preview && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Preview ${preview.name}`}
+          onClick={() => setPreview(null)}
+        >
+          <div className="w-full max-w-4xl" onClick={event => event.stopPropagation()}>
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <p className="min-w-0 truncate text-sm font-semibold text-white">{preview.name}</p>
+              <button
+                type="button"
+                onClick={() => setPreview(null)}
+                className="grid h-8 w-8 shrink-0 cursor-pointer place-items-center rounded-full border border-zinc-700 bg-zinc-900 text-zinc-300 transition-colors hover:text-white"
+                aria-label="Close preview"
+              >
+                <X size={15} />
+              </button>
+            </div>
+            {preview.type === 'video' ? (
+              <video className="max-h-[80vh] w-full rounded-xl border border-zinc-800 bg-black object-contain" src={preview.url} controls autoPlay muted />
+            ) : (
+              <img className="max-h-[80vh] w-full rounded-xl border border-zinc-800 bg-black object-contain" src={preview.url} alt={preview.name} />
+            )}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

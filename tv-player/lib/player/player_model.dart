@@ -1,0 +1,133 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+
+import '../data/screen_program.dart';
+import '../data/screen_repository.dart';
+
+class PlayerModel extends ChangeNotifier {
+  PlayerModel(this._repository);
+  final ScreenRepository _repository;
+
+  PublishedScreen? _published;
+  DateTime? _lastContact;
+  Timer? _poller;
+  Timer? _ticker;
+  bool _polling = false;
+  bool _reporting = false;
+  bool _disposed = false;
+  String? _failedStream;
+  final _tracks = <String, Json>{};
+
+  File? fallback;
+  bool online = false;
+  ScreenProgram? program;
+
+  Future<void> start() async {
+    fallback = await _repository.cachedFallback().catchError(
+      (Object _) => null,
+    );
+    if (_disposed) return;
+    notifyListeners();
+    unawaited(refresh());
+    _poller = Timer.periodic(
+      const Duration(seconds: 4),
+      (_) => unawaited(refresh()),
+    );
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _apply());
+  }
+
+  Future<void> refresh() async {
+    if (_polling || _disposed) return;
+    _polling = true;
+    try {
+      final updated = await _repository.fetch();
+      if (_disposed) return;
+      _published = updated;
+      _lastContact = DateTime.now();
+      _apply();
+      try {
+        fallback = await _repository.cacheFallback(updated.fallback);
+      } catch (_) {
+        // Keep the last verified image when an update fails.
+      }
+    } catch (_) {
+      _apply();
+    } finally {
+      _polling = false;
+      unawaited(_report());
+    }
+  }
+
+  void _apply() {
+    if (_disposed) return;
+    final now = DateTime.now();
+    online =
+        _lastContact != null &&
+        now.difference(_lastContact!) < const Duration(seconds: 12);
+    final current = _published?.resolve(now);
+    program = current != null && _programKey(current) == _failedStream
+        ? ScreenProgram(current.revision, [Pane('full', current.rescue)])
+        : current;
+    notifyListeners();
+  }
+
+  String _programKey(ScreenProgram program) =>
+      '${program.revision}:${program.panes.map((pane) => pane.tracks.map((track) => track.identity).join('|')).join(':')}';
+
+  void streamUnavailable() {
+    final current = program;
+    if (current == null ||
+        current.split ||
+        !current.panes.any((pane) => pane.wide)) {
+      return;
+    }
+    _failedStream = _programKey(current);
+    _apply();
+  }
+
+  void updateTrack(String region, Json? track) {
+    if (track == null) {
+      _tracks.remove(region);
+    } else {
+      _tracks[region] = {...track, 'region': region};
+    }
+  }
+
+  Future<void> _report() async {
+    final current = program;
+    if (!online || current == null || _disposed || _reporting) return;
+    _reporting = true;
+    try {
+      await _repository.report({
+        'source': 'android',
+        'layout':
+            current.panes.every((pane) => pane.tracks.isEmpty) &&
+                fallback != null
+            ? 'fallback'
+            : current.split
+            ? 'split'
+            : 'full',
+        'revision': current.revision,
+        'tracks': current.panes
+            .map((pane) => _tracks[pane.region])
+            .whereType<Json>()
+            .toList(),
+      });
+    } catch (_) {
+      // Reporting does not control playback.
+    } finally {
+      _reporting = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _poller?.cancel();
+    _ticker?.cancel();
+    _repository.close();
+    super.dispose();
+  }
+}

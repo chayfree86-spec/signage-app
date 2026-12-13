@@ -1,7 +1,7 @@
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
 # dependencies
-/node_modules
+node_modules/
 /.pnp
 .pnp.*
 .yarn/*
@@ -27,8 +27,11 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
+# env files
 .env*
+!backend/.env
+!backend/.env.example
+!backend/.env.docker-backup
 
 # typescript
 *.tsbuildinfo
@@ -40,6 +43,7 @@ signage-app-*.json
 credentials*.json
 
 # tv app build output and local signing key
-/tv-app/build
-/tv-app/output
-/tv-app/keystore
+
+/backend/storage/
+
+.vite/
