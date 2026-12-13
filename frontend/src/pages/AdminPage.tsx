@@ -212,7 +212,7 @@ function AdminDashboard({ logout }: { logout?: () => Promise<void> }) {
       {/* ----------------------------------------------------
           TOP HEADER SECTION
           ---------------------------------------------------- */}
-      <header className="relative z-10 border-b border-zinc-900 bg-black/60 backdrop-blur-md sticky top-0 px-4 md:px-8 py-3.5 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-md">
+      <header className="sticky top-0 z-30 border-b border-zinc-900 bg-black/80 backdrop-blur-md px-4 md:px-8 py-3.5 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-md">
         {/* Title logo accent */}
         <div className="flex items-center gap-3">
           <img src={chaupalTvIcon} alt="Chay Chaupal TV" className="h-10 w-10 shrink-0 rounded-xl shadow-lg shadow-yellow-500/10" />

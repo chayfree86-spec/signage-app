@@ -20,7 +20,7 @@ import {
   Lock,
   X,
   ChevronDown,
-  Sparkles,
+  Layers,
   Power,
   Radio
 } from 'lucide-react';
@@ -45,7 +45,8 @@ import { MediaItem, Playlist, uploadMediaItem, deleteMediaItem, deletePlaylistRe
 import { usePublishedLayout } from '@/lib/usePublishedLayout';
 import { useTVPlayback } from '@/lib/ScreenPlaybackStatus';
 import { getActiveLayout, playingPlaylistIds } from '@/lib/screenLayout';
-import { ThemedCalendar, ThemedCheckbox, ThemedFileButton, ThemedSelect, ThemedSlider, ThemedTimePicker } from './ThemedControls';
+import { ThemedCalendar, ThemedCheckbox, ThemedFileButton, ThemedSlider, ThemedTimePicker } from './ThemedControls';
+import TransitionEffectPicker from './TransitionEffectPicker';
 
 interface PlaylistManagerProps {
   playlists: Playlist[];
@@ -1076,7 +1077,7 @@ export default function PlaylistManager({
                 <span className="text-[10px] text-zinc-500 font-bold uppercase tracking-wider">
                   {playlists.length} playlists
                 </span>
-                <p className="text-sm text-zinc-400">Manage media queues and playback schedules.</p>
+                <p className="text-sm text-zinc-400">Click any playlist to edit its photos, videos, and schedule.</p>
               </div>
 
               {syncState !== 'idle' && (
@@ -1153,71 +1154,65 @@ export default function PlaylistManager({
         <div className="space-y-5">
           
           {/* Header & Back Navigation */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-zinc-900 pb-4">
-            <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-900 pb-3">
+            <div className="flex min-w-0 items-center gap-2.5">
               <button
                 onClick={() => setSelectedPlaylistId(null)}
-                className="p-2.5 rounded-xl bg-zinc-950/80 border border-zinc-900 text-zinc-400 hover:text-white hover:border-zinc-800 transition-all cursor-pointer"
+                aria-label="Back to playlists"
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-zinc-950 border border-zinc-800 text-zinc-400 hover:text-white hover:border-zinc-700 transition-colors cursor-pointer"
               >
                 <ChevronLeft size={16} />
               </button>
-              
-              <div className="flex flex-col">
-                <div className="flex items-center gap-2">
-                  {/* Inline edit of playlist name */}
-                  <input
-                    type="text"
-                    value={managedPlaylist?.name || ''}
-                    onChange={(e) => {
-                      if (!managedPlaylist) return;
-                      const updatedName = e.target.value;
-                      const updated = playlists.map(p => {
-                        if (p.id === managedPlaylist.id) {
-                          return { ...p, name: updatedName };
-                        }
-                        return p;
-                      });
-                      onPlaylistsChange(updated);
-                    }}
-                    className="bg-transparent border-b border-transparent hover:border-zinc-800 focus:border-yellow-500/50 outline-none text-white text-base font-extrabold uppercase tracking-wide px-1"
-                  />
-                  
-                  {managedPlaylist && livePlaylistIds.includes(managedPlaylist.id) && (
-                    <span className="flex items-center gap-1 text-[8.5px] font-black uppercase tracking-widest text-emerald-500 bg-emerald-950/40 px-2 py-0.5 rounded-full border border-emerald-900/50 status-pulse shrink-0">
-                      <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full" />
-                      Online Live
-                    </span>
-                  )}
 
-                  {syncState !== 'idle' && (
-                    <span role="status" className="text-xs text-zinc-400">{syncState === 'syncing' ? 'Saving…' : syncState === 'synced' ? 'Saved to server' : 'Save failed'}</span>
-                  )}
-                </div>
-                <span className="text-[10px] text-zinc-500 font-mono mt-0.5 ml-1">
-                  Playlist Queue ID: {managedPlaylist?.id.slice(0, 15)}
-                </span>
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  value={managedPlaylist?.name || ''}
+                  onChange={(e) => {
+                    if (!managedPlaylist) return;
+                    const updatedName = e.target.value;
+                    const updated = playlists.map(p => {
+                      if (p.id === managedPlaylist.id) {
+                        return { ...p, name: updatedName };
+                      }
+                      return p;
+                    });
+                    onPlaylistsChange(updated);
+                  }}
+                  className="min-w-0 bg-transparent border-b border-transparent hover:border-zinc-800 focus:border-yellow-500/50 outline-none text-white text-sm font-bold uppercase tracking-wide px-1 py-0.5"
+                />
+
+                {managedPlaylist && livePlaylistIds.includes(managedPlaylist.id) && (
+                  <span className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider text-emerald-400 bg-emerald-950/40 px-2 py-0.5 rounded-full border border-emerald-900/50 status-pulse shrink-0">
+                    <span className="w-1.5 h-1.5 bg-emerald-400 rounded-full" />
+                    Live
+                  </span>
+                )}
+
+                {syncState !== 'idle' && (
+                  <span role="status" className="text-[11px] text-zinc-500">{syncState === 'syncing' ? 'Saving…' : syncState === 'synced' ? 'Saved' : 'Save failed'}</span>
+                )}
               </div>
             </div>
 
-            {/* Manual Toggle override indicator inside edit mode */}
-            <div className="flex items-center gap-3 self-start md:self-auto flex-wrap">
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-zinc-450">Manual Flag:</span>
-                <button
-                  onClick={() => {
-                    if (managedPlaylist) {
-                      handleTogglePlaylistActive(managedPlaylist.id, !managedPlaylist.active);
-                    }
-                  }}
-                  className={`px-3 py-1.5 rounded-xl border text-[10px] font-extrabold uppercase tracking-widest cursor-pointer transition-all ${
-                    managedPlaylist?.active 
-                      ? 'bg-yellow-500/10 border-yellow-500/40 text-yellow-500 shadow-[0_0_10px_rgba(250,204,21,0.05)]' 
-                      : 'bg-zinc-950/40 border-zinc-900/60 text-zinc-550'
-                  }`}
-                >
-                  {managedPlaylist?.active ? 'Enabled' : 'Disabled'}
-                </button>
-              </div>
+            {/* Manual Toggle & Delete */}
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                onClick={() => {
+                  if (managedPlaylist) {
+                    handleTogglePlaylistActive(managedPlaylist.id, !managedPlaylist.active);
+                  }
+                }}
+                title={managedPlaylist?.active ? 'Click to pause this playlist' : 'Click to activate this playlist'}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-semibold cursor-pointer transition-colors ${
+                  managedPlaylist?.active 
+                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' 
+                    : 'bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-white'
+                }`}
+              >
+                <span className={`h-1.5 w-1.5 rounded-full ${managedPlaylist?.active ? 'bg-emerald-400' : 'bg-zinc-600'}`} />
+                {managedPlaylist?.active ? 'Active' : 'Paused'}
+              </button>
 
               {managedPlaylist?.id !== 'default-playlist' && (
                 <button
@@ -1233,26 +1228,26 @@ export default function PlaylistManager({
                       });
                     }
                   }}
-                  className="px-3 py-1.5 rounded-xl border border-red-900/30 bg-red-950/20 text-red-500 hover:bg-red-500 hover:text-black hover:border-red-500 text-[10px] font-extrabold uppercase tracking-widest cursor-pointer transition-all flex items-center gap-1.5"
+                  className="px-3 py-1.5 rounded-xl border border-red-900/30 bg-red-950/20 text-red-400 hover:bg-red-500 hover:text-black hover:border-red-500 text-[11px] font-semibold cursor-pointer transition-colors flex items-center gap-1.5"
                   title="Delete entire playlist"
                 >
                   <Trash2 size={12} />
-                  <span>Delete Playlist</span>
+                  <span>Delete</span>
                 </button>
               )}
             </div>
           </div>
 
-          {/* Grid: Left Column (Schedule Controls), Right Column (Media list & Upload) */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* Grid: Left Column (Schedule & Transition), Right Column (Media list & Upload) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
             
-            {/* LEFT COLUMN: GORGEOUS THEMED SCHEDULER (takes 4 columns) */}
-            <div className="lg:col-span-4 space-y-4">
-              <div className="glass-panel rounded-3xl p-5 border border-zinc-900/80">
-                <div className="flex items-center justify-between border-b border-zinc-900 pb-3 mb-4">
+            {/* LEFT COLUMN: SCHEDULER & TRANSITION */}
+            <div className="lg:col-span-4 space-y-3">
+              <div className="rounded-2xl p-4 border border-zinc-900 bg-zinc-950/40">
+                <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <Calendar size={16} className="text-yellow-500" />
-                    <span className="text-xs font-bold text-white uppercase tracking-wider">Date & Time Scheduler</span>
+                    <Calendar size={15} className="text-yellow-400" />
+                    <span className="text-xs font-semibold text-white">Schedule (Optional)</span>
                   </div>
                   
                   {/* Toggle scheduler */}
@@ -1263,32 +1258,30 @@ export default function PlaylistManager({
                       onChange={(e) => handleUpdateSchedule({ schedule_enabled: e.target.checked })}
                       className="sr-only peer"
                     />
-                    <div className="w-8 h-4.5 bg-zinc-950 border border-zinc-900 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:bg-yellow-500 after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-zinc-700 after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-yellow-500/10 peer-checked:border-yellow-500/30" />
+                    <div className="w-8 h-4.5 bg-zinc-950 border border-zinc-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:bg-yellow-500 after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-zinc-600 after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-yellow-500/10 peer-checked:border-yellow-500/30" />
                   </label>
                 </div>
 
                 {/* Scheduling Parameters */}
                 {managedPlaylist?.schedule_enabled ? (
-                  <div className="space-y-4.5">
-                    
-                    {/* Date limits */}
-                    <div className="space-y-3 p-3 rounded-2xl bg-zinc-950/30 border border-zinc-900/60">
-                      <span className="text-[10px] text-zinc-550 font-bold uppercase tracking-wider flex items-center gap-1.5">
-                        <Calendar size={11} className="text-zinc-650" />
-                        Active Date Range
+                  <div className="mt-4 space-y-3 border-t border-zinc-900 pt-3">
+                    <div className="space-y-2.5 rounded-xl bg-zinc-950/50 border border-zinc-900 p-3">
+                      <span className="text-[10px] text-zinc-400 font-semibold uppercase tracking-wider flex items-center gap-1.5">
+                        <Calendar size={11} className="text-zinc-500" />
+                        Play Dates
                       </span>
                       
-                      <div className="grid grid-cols-2 gap-3.5">
-                        <div className="flex flex-col gap-1.5">
-                          <label className="text-[9px] text-zinc-450 uppercase font-semibold">Start Date</label>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div className="flex flex-col gap-1">
+                          <label className="text-[10px] text-zinc-500">Start Date</label>
                           <ThemedCalendar
                             value={managedPlaylist?.schedule_start_date || ''}
                             onChange={value => handleUpdateSchedule({ schedule_start_date: value })}
                             label="Schedule start date"
                           />
                         </div>
-                        <div className="flex flex-col gap-1.5">
-                          <label className="text-[9px] text-zinc-450 uppercase font-semibold">End Date</label>
+                        <div className="flex flex-col gap-1">
+                          <label className="text-[10px] text-zinc-500">End Date</label>
                           <ThemedCalendar
                             value={managedPlaylist?.schedule_end_date || ''}
                             onChange={value => handleUpdateSchedule({ schedule_end_date: value })}
@@ -1298,24 +1291,23 @@ export default function PlaylistManager({
                       </div>
                     </div>
 
-                    {/* Time limits */}
-                    <div className="space-y-3 p-3 rounded-2xl bg-zinc-950/30 border border-zinc-900/60">
-                      <span className="text-[10px] text-zinc-550 font-bold uppercase tracking-wider flex items-center gap-1.5">
-                        <Clock size={11} className="text-zinc-650" />
-                        Daily Hours Range
+                    <div className="space-y-2.5 rounded-xl bg-zinc-950/50 border border-zinc-900 p-3">
+                      <span className="text-[10px] text-zinc-400 font-semibold uppercase tracking-wider flex items-center gap-1.5">
+                        <Clock size={11} className="text-zinc-500" />
+                        Play Hours
                       </span>
                       
-                      <div className="grid grid-cols-2 gap-3.5">
-                        <div className="flex flex-col gap-1.5">
-                          <label className="text-[9px] text-zinc-450 uppercase font-semibold">From Time</label>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div className="flex flex-col gap-1">
+                          <label className="text-[10px] text-zinc-500">From Time</label>
                           <ThemedTimePicker
                             value={managedPlaylist?.schedule_start_time || ''}
                             onChange={value => handleUpdateSchedule({ schedule_start_time: value })}
                             label="Schedule start time"
                           />
                         </div>
-                        <div className="flex flex-col gap-1.5">
-                          <label className="text-[9px] text-zinc-450 uppercase font-semibold">To Time</label>
+                        <div className="flex flex-col gap-1">
+                          <label className="text-[10px] text-zinc-500">To Time</label>
                           <ThemedTimePicker
                             value={managedPlaylist?.schedule_end_time || ''}
                             onChange={value => handleUpdateSchedule({ schedule_end_time: value })}
@@ -1325,63 +1317,43 @@ export default function PlaylistManager({
                       </div>
                     </div>
 
-                    <div className="flex gap-2 p-3 bg-yellow-500/5 rounded-2xl border border-yellow-500/10 text-[10.5px] text-zinc-550 leading-relaxed">
-                      <AlertCircle size={14} className="text-yellow-500 shrink-0 mt-0.5" />
-                      <p>
-                        This scheduled playlist will automatically override standard layouts and run online on your TV output screen when both date and time constraints are met.
-                      </p>
+                    <div className="flex gap-2 p-2.5 bg-yellow-500/5 rounded-xl border border-yellow-500/10 text-[10.5px] text-zinc-400 leading-relaxed">
+                      <AlertCircle size={13} className="text-yellow-500 shrink-0 mt-0.5" />
+                      <p>Plays automatically on TV during these dates and hours.</p>
                     </div>
-
                   </div>
                 ) : (
-                  <div className="py-8 text-center space-y-2 select-none">
-                    <p className="text-xs font-semibold text-zinc-500">Scheduler is currently off</p>
-                    <p className="text-[10px] text-zinc-650 max-w-[200px] mx-auto leading-relaxed">
-                      This playlist will operate as a fallback queue. Turn on scheduler to customize active dates and times.
-                    </p>
-                  </div>
+                  <p className="mt-2 text-[11px] text-zinc-500">
+                    Off — plays anytime as default. Turn on to set dates & hours.
+                  </p>
                 )}
               </div>
 
               {/* Themed Transition Selection Card */}
-              <div className="glass-panel rounded-3xl p-5 border border-zinc-900/80 space-y-4">
-                <div className="flex items-center gap-2 border-b border-zinc-900 pb-3">
-                  <Sparkles size={16} className="text-yellow-500" />
-                  <span className="text-xs font-bold text-white uppercase tracking-wider">Transition Effect</span>
+              <div className="rounded-2xl p-4 border border-zinc-900 bg-zinc-950/40 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Layers size={15} className="text-yellow-400" />
+                    <span className="text-xs font-semibold text-white">Slide Animation</span>
+                  </div>
+                  <span className="text-[10px] text-zinc-500">Hover to preview</span>
                 </div>
-                
-                <div className="flex flex-col gap-2">
-                  <label className="text-[10px] text-zinc-450 uppercase font-bold tracking-wider select-none">
-                    Select transition style
-                  </label>
-                  
-                  <ThemedSelect
-                    value={managedPlaylist?.transition_style || 'fade-scale'}
-                    onChange={value => handleUpdateSchedule({ transition_style: value as any })}
-                    label="Transition style"
-                    options={[
-                      { value: 'fade-scale', label: 'Fade + Scale (Default)' },
-                      { value: 'fade', label: 'Simple Fade' },
-                      { value: 'slide-left', label: 'Slide Left' },
-                      { value: 'slide-right', label: 'Slide Right' },
-                      { value: 'slide-up', label: 'Slide Up' },
-                      { value: 'zoom', label: 'Zoom In' },
-                      { value: 'rotate', label: 'Rotate and Zoom' },
-                    ]}
-                  />
-                  
-                  <p className="text-[9.5px] text-zinc-550 leading-relaxed mt-1">
-                    Choose how slides transition between each other on the TV display. Updates instantly on active screens!
-                  </p>
-                </div>
+
+                <TransitionEffectPicker
+                  value={managedPlaylist?.transition_style || 'fade-scale'}
+                  playlistImageUrls={(managedPlaylist?.items || [])
+                    .filter(item => item.type === 'image' && item.url)
+                    .map(item => item.url)}
+                  onChange={style => handleUpdateSchedule({ transition_style: style })}
+                />
               </div>
             </div>
 
             {/* RIGHT COLUMN: MEDIA PLAYLIST ITEMS & UPLOAD (takes 8 columns) */}
-            <div className="lg:col-span-8 space-y-4">
+            <div className="lg:col-span-8 space-y-3">
               
               {/* Media add box & Select All toolbar */}
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-zinc-950/40 p-3.5 rounded-2xl border border-zinc-900/60">
+              <div className="flex flex-wrap items-center justify-between gap-3 bg-zinc-950/40 px-3.5 py-2.5 rounded-2xl border border-zinc-900">
                 <div className="flex items-center gap-3">
                   <label className="flex items-center gap-2 cursor-pointer select-none">
                     <ThemedCheckbox
@@ -1395,7 +1367,7 @@ export default function PlaylistManager({
                       }}
                       label="Select all playlist media"
                     />
-                    <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">
+                    <span className="text-[11px] text-zinc-400 font-medium">
                       Select All ({selectedItemIds.length}/{managedPlaylist?.items.length || 0})
                     </span>
                   </label>
@@ -1403,10 +1375,10 @@ export default function PlaylistManager({
                   {selectedItemIds.length > 0 && (
                     <button
                       onClick={handleDeleteSelectedItems}
-                      className="flex items-center gap-1 px-3 py-1 bg-red-500/10 hover:bg-red-500 border border-red-500/20 hover:text-black text-red-500 text-[10px] font-black uppercase tracking-widest rounded-xl transition-all cursor-pointer"
+                      className="flex items-center gap-1 px-2.5 py-1 bg-red-500/10 hover:bg-red-500 border border-red-500/20 hover:text-black text-red-400 text-[11px] font-semibold rounded-lg transition-colors cursor-pointer"
                     >
                       <Trash2 size={11} />
-                      <span>Delete Selected</span>
+                      <span>Delete ({selectedItemIds.length})</span>
                     </button>
                   )}
                 </div>
@@ -1414,24 +1386,24 @@ export default function PlaylistManager({
                 <div className="flex gap-2">
                   <button
                     onClick={() => setShowMediaSelector(true)}
-                    className="flex items-center gap-1 px-3 py-1.5 bg-zinc-950/80 hover:bg-zinc-900 border border-zinc-900 text-zinc-350 hover:text-white text-xs font-bold rounded-xl transition-all cursor-pointer"
+                    className="flex items-center gap-1 px-3 py-1.5 bg-zinc-950 hover:bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white text-xs font-medium rounded-xl transition-colors cursor-pointer"
                   >
                     <Plus size={13} />
-                    <span>Select Existing</span>
+                    <span>From Library</span>
                   </button>
 
                   <ThemedFileButton
                     onFiles={files => void processFiles(files)}
                     accept="image/*,video/*,.jpg,.jpeg,.png,.webp,.gif,.svg,.avif,.bmp,.ico,.mp4,.m4v,.mov,.webm,.ogv,.ogg,.mkv,.avi,.wmv,.3gp,.3g2,.mpeg,.mpg,.ts"
                     multiple
-                    label="Upload New"
+                    label="Upload"
                     disabled={isUploading}
                     variant="primary"
                   />
                 </div>
               </div>
 
-              {/* Advanced Drag Drop Upload Box (only inside detail view) */}
+              {/* Compact Drag Drop Upload Bar */}
               <div
                 onDragEnter={handleDragEnter}
                 onDragOver={handleDragOver}
@@ -1446,30 +1418,28 @@ export default function PlaylistManager({
                     filePickerRef.current?.click();
                   }
                 }}
-                className={`group border-2 border-dashed rounded-3xl p-6.5 text-center transition-all duration-300 flex flex-col items-center justify-center cursor-pointer select-none ${
+                className={`group border border-dashed rounded-2xl px-4 py-3 transition-colors flex items-center justify-between gap-3 cursor-pointer select-none ${
                   isDraggingOver 
-                    ? 'border-yellow-500 bg-yellow-500/5 shadow-[0_0_20px_rgba(250,204,21,0.05)]' 
-                    : 'border-zinc-900 hover:border-zinc-850 bg-zinc-950/20 hover:bg-zinc-950/30'
+                    ? 'border-yellow-500 bg-yellow-500/5' 
+                    : 'border-zinc-800/80 hover:border-zinc-700 bg-zinc-950/20 hover:bg-zinc-950/40'
                 }`}
                 onClick={() => filePickerRef.current?.click()}
               >
                 {isUploading ? (
-                  <div className="space-y-2 py-2">
-                    <Loader2 className="w-8 h-8 text-yellow-500 animate-spin mx-auto" />
-                    <p className="text-xs font-semibold text-zinc-300">Processing file uploads...</p>
+                  <div className="flex items-center gap-2.5 text-xs text-zinc-300">
+                    <Loader2 className="w-4 h-4 text-yellow-400 animate-spin" />
+                    <span>Processing file uploads...</span>
                   </div>
                 ) : (
-                  <div className="space-y-2">
-                    <div className="w-10 h-10 rounded-full bg-zinc-900/50 flex items-center justify-center text-zinc-500 group-hover:text-yellow-500 transition-colors mx-auto">
-                      <Plus size={18} />
+                  <>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-zinc-900 text-zinc-400 group-hover:text-yellow-400 transition-colors">
+                        <Plus size={14} />
+                      </span>
+                      <span className="truncate text-xs font-medium text-zinc-300">Drop photos or videos here to add to this playlist</span>
                     </div>
-                    <div>
-                      <p className="text-xs font-bold text-zinc-300">Drag & Drop new files here</p>
-                      <p className="text-[10px] text-zinc-500 mt-1 uppercase tracking-wider font-mono">
-                        Images (JPG/PNG/WEBP) or Videos (MP4)
-                      </p>
-                    </div>
-                  </div>
+                    <span className="hidden sm:inline shrink-0 text-[10px] text-zinc-500">JPG, PNG, WEBP, MP4</span>
+                  </>
                 )}
               </div>
               <input

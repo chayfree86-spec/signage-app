@@ -349,7 +349,12 @@ function relSavePlaylists(array $playlists): array
         $itemStmt = $pdo->prepare('INSERT INTO playlist_items
             (playlist_id, media_id, public_id, type, url, name, size_bytes, position, active, slide_duration, scale_mode, brightness, contrast, grayscale, blur, rotation, overlay_text, overlay_text_color, overlay_text_position)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-        $transitions = ['fade-scale', 'fade', 'slide-left', 'slide-right', 'slide-up', 'zoom', 'rotate'];
+        $transitions = [
+            'fade-scale', 'fade', 'slide-left', 'slide-right', 'slide-up', 'slide-down',
+            'zoom', 'zoom-out', 'ken-burns', 'rotate', 'flip-x', 'flip-y',
+            'blur-fade', 'wipe-left', 'wipe-right', 'wipe-up', 'wipe-down',
+            'bounce-in', 'swing-in', 'curtain', 'none',
+        ];
         $pos = 0;
         foreach ($playlists as $playlist) {
             $playlistStmt->execute([

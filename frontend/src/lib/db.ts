@@ -1,4 +1,5 @@
 import { apiRequest, apiWrite, uploadFile } from './api';
+import type { TransitionStyle } from './transitions';
 
 export interface MediaItem {
   id: string;
@@ -34,7 +35,7 @@ export interface Playlist {
   schedule_end_time?: string; // HH:MM
   items: MediaItem[];
   created_at: string;
-  transition_style?: 'fade-scale' | 'fade' | 'slide-left' | 'slide-right' | 'slide-up' | 'zoom' | 'rotate';
+  transition_style?: TransitionStyle;
 }
 
 export interface YouTubeItem {

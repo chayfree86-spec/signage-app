@@ -1,4 +1,5 @@
 import { usePlaybackSample } from '@/lib/ScreenPlaybackStatus';
+import { getSlideTransitionStyle } from '@/lib/transitions';
 import chaupalTvIcon from '@/assets/chaupal-tv-icon.png';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
@@ -539,126 +540,16 @@ export default function SignagePreview({
   // QR overlay removed with the QR Customizer menu.
 
   const getItemTransitionStyle = (index: number): React.CSSProperties => {
-    const isCurrent = index === displayIndex;
-    const isPrev = index === prevIndex;
-    
-    // Default hidden state
-    const style: React.CSSProperties = {
-      position: 'absolute',
-      inset: 0,
+    const role = index === displayIndex ? 'active' : index === prevIndex ? 'prev' : 'idle';
+    return {
       width: '100%',
       height: '100%',
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
       userSelect: 'none',
-      opacity: 0,
-      pointerEvents: 'none',
-      zIndex: 0,
+      ...getSlideTransitionStyle(transitionStyle, role, transitioning, 500),
     };
-    
-    if (isCurrent) {
-      style.opacity = 1;
-      style.pointerEvents = 'auto';
-      style.zIndex = 10;
-      
-      if (transitioning) {
-        switch (transitionStyle) {
-          case 'slide-left':
-            style.transition = 'transform 500ms ease-in-out';
-            style.transform = 'translateX(0)';
-            break;
-          case 'slide-right':
-            style.transition = 'transform 500ms ease-in-out';
-            style.transform = 'translateX(0)';
-            break;
-          case 'slide-up':
-            style.transition = 'transform 500ms ease-in-out';
-            style.transform = 'translateY(0)';
-            break;
-          case 'zoom':
-            style.transition = 'transform 500ms ease-in-out';
-            style.transform = 'scale(1)';
-            break;
-          case 'rotate':
-            style.transition = 'transform 500ms ease-in-out';
-            style.transform = 'scale(1) rotate(0deg)';
-            break;
-          case 'fade':
-          case 'fade-scale':
-          default:
-            // For fade, let the incoming slide stay static in the background at opacity 1
-            break;
-        }
-      } else {
-        style.transform = 'none';
-      }
-    } else if (isPrev) {
-      style.pointerEvents = 'none';
-      style.zIndex = 20;
-      
-      switch (transitionStyle) {
-        case 'fade':
-          style.transition = 'opacity 500ms ease-in-out';
-          style.opacity = 0;
-          break;
-        case 'slide-left':
-          style.transition = 'transform 500ms ease-in-out';
-          style.opacity = 1; // Keep fully opaque as it slides out
-          style.transform = 'translateX(-100%)';
-          break;
-        case 'slide-right':
-          style.transition = 'transform 500ms ease-in-out';
-          style.opacity = 1; // Keep fully opaque as it slides out
-          style.transform = 'translateX(100%)';
-          break;
-        case 'slide-up':
-          style.transition = 'transform 500ms ease-in-out';
-          style.opacity = 1; // Keep fully opaque as it slides out
-          style.transform = 'translateY(-100%)';
-          break;
-        case 'zoom':
-          style.transition = 'opacity 500ms ease-in-out, transform 500ms ease-in-out';
-          style.opacity = 0;
-          style.transform = 'scale(0.9)';
-          break;
-        case 'rotate':
-          style.transition = 'opacity 500ms ease-in-out, transform 500ms ease-in-out';
-          style.opacity = 0;
-          style.transform = 'scale(0.75) rotate(12deg)';
-          break;
-        case 'fade-scale':
-        default:
-          style.transition = 'opacity 500ms ease-in-out, transform 500ms ease-in-out';
-          style.opacity = 0;
-          style.transform = 'scale(0.95)';
-          break;
-      }
-    } else {
-      // Inactive states (off-screen setup for slide entries)
-      switch (transitionStyle) {
-        case 'slide-left':
-          style.transform = 'translateX(100%)';
-          break;
-        case 'slide-right':
-          style.transform = 'translateX(-100%)';
-          break;
-        case 'slide-up':
-          style.transform = 'translateY(100%)';
-          break;
-        case 'zoom':
-          style.transform = 'scale(0.9)';
-          break;
-        case 'rotate':
-          style.transform = 'scale(0.75) rotate(-12deg)';
-          break;
-        default:
-          style.transform = 'none';
-          break;
-      }
-    }
-    
-    return style;
   };
 
   // Helper functions for custom image editing features

@@ -595,7 +595,7 @@ export default function ScreenLayoutControl({ playlists, assets, activeItems, se
           </section>
         </div>
 
-        <div className="mx-auto w-full max-w-[320px] lg:mx-0 lg:w-full lg:max-w-none lg:sticky lg:top-4 lg:h-[calc(100dvh-11rem)]">
+        <div className="mx-auto w-full max-w-[320px] lg:mx-0 lg:w-full lg:max-w-none lg:sticky lg:top-20 lg:h-[calc(100dvh-6.5rem)]">
           <div className="flex flex-col rounded-2xl border border-zinc-900 bg-zinc-950/50 p-3 lg:h-full">
             <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
               <h3 className="text-xs font-semibold text-zinc-200">{draftPreview ? 'Layout Preview' : 'Live TV Preview'}</h3>

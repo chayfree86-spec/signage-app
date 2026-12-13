@@ -37,6 +37,10 @@ function schemaMigrationOperation(string $sql, string $file): array
         return ['column', $matches[1], $matches[2]];
     }
 
+    if (preg_match("~\\AALTER\\s+TABLE\\s+($id)\\s+MODIFY\\s+COLUMN\\s+($id)\\s+$column\\z~i", $sql, $matches)) {
+        return ['modify', $matches[1], $matches[2]];
+    }
+
     $columns = "\\(\\s*$id(?:\\s*,\\s*$id)*\\s*\\)";
     if (preg_match("~\\A(?:CREATE\\s+INDEX\\s+($id)\\s+ON\\s+($id)\\s*$columns)\\z~i", $sql, $matches)) {
         return ['index', $matches[2], $matches[1]];
@@ -62,7 +66,7 @@ function schemaMigrationOperation(string $sql, string $file): array
 function schemaMigrationObjectExists(PDO $pdo, array $operation): bool
 {
     [$kind, $table, $name] = $operation;
-    if ($kind === 'table') return false;
+    if ($kind === 'table' || $kind === 'modify') return false;
     $source = $kind === 'column' ? 'COLUMNS' : 'STATISTICS';
     $field = $kind === 'column' ? 'COLUMN_NAME' : 'INDEX_NAME';
     $stmt = $pdo->prepare("SELECT 1 FROM information_schema.$source

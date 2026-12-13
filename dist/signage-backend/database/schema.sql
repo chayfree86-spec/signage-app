@@ -52,7 +52,7 @@ CREATE TABLE IF NOT EXISTS playlist_manager (
     schedule_end_date DATE NULL,
     schedule_start_time TIME NULL,
     schedule_end_time TIME NULL,
-    transition_style ENUM('fade-scale','fade','slide-left','slide-right','slide-up','zoom','rotate') NOT NULL DEFAULT 'fade-scale',
+    transition_style VARCHAR(40) NOT NULL DEFAULT 'fade-scale',
     position INT NOT NULL DEFAULT 0,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
