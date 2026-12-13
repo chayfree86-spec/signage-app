@@ -48,6 +48,7 @@ class _SignageAppState extends State<SignageApp> {
   Widget _pane(Pane pane) => PlaybackPane(
     key: ValueKey(pane.region),
     pane: pane,
+    navigation: _model.navigationFor(pane.region),
     volume: _model.publishedVolume ?? 100,
     onSample: (sample) => _model.updateTrack(pane.region, sample),
     onStreamUnavailable: _model.streamUnavailable,

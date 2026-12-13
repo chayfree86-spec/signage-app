@@ -25,6 +25,14 @@ npm --prefix frontend run dev
 
 Open `http://localhost:5173/` for admin and `http://localhost:5173/screen/` for TV playback. Vite proxies `/api` to PHP. Set `SIGNAGE_DEV_API` to override the development API address.
 
+## Live TV preview
+
+Open TV Screen opens `/?tv-preview=1` in a new tab, behind the admin login. It mirrors the same TV playback reports as the inline Live TV Preview, fitted to the page in portrait format. It does not start a second TV player or overwrite playback reports. `/screen/` remains the independent web player.
+
+Previous, Play/Pause and Next appear below each preview region. Navigation requires a connected player reporting `trackId`, `previous`, `next` and `navigationId`; older APKs must be rebuilt and installed before navigation becomes available. Commands are stored by the backend and confirmed by TV reports.
+
+Run `node frontend/scripts/playback-controls.test.mjs` for navigation expiry and swapped-window pause checks.
+
 ## Shared hosting
 
 1. Use PHP 8.1+ with PDO MySQL and Fileinfo, and MySQL 5.7+ or a compatible MariaDB release. Create the database and import `backend/database/schema.sql`.

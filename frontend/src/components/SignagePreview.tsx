@@ -48,6 +48,7 @@ interface SignagePreviewProps {
   onUpdateSettings?: (settings: Partial<SignageSettings>) => Promise<void>;
   paused?: boolean;
   reportRegion?: 'top' | 'bottom' | 'full';
+  navigation?: { id: number; from: string; target: string } | null;
 }
 
 
@@ -63,6 +64,7 @@ export default function SignagePreview({
   onUpdateSettings,
   paused = false,
   reportRegion = 'full',
+  navigation = null,
 }: SignagePreviewProps) {
   const activeMediaIds = mediaList.filter(m => m.active).map(m => m.id).join('|');
   const [failedMediaIds, setFailedMediaIds] = useState<Set<string>>(() => new Set());
@@ -89,6 +91,33 @@ export default function SignagePreview({
     ? Math.min(currentIndex, activeMedia.length - 1)
     : 0;
   const currentMedia = activeMedia[displayIndex];
+  const activeYoutubeItems = parseYouTubeUrls(settings.youtube_url).filter(
+    item => item.enabled && getYouTubeId(item.url)
+  );
+  const lastNavigationIdRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!navigation || navigation.id === lastNavigationIdRef.current) return;
+    lastNavigationIdRef.current = navigation.id;
+    if (settings.youtube_enabled) {
+      const current = activeYoutubeItems[currentYoutubeIndex];
+      if (!current || current.id !== navigation.from) return;
+      const targetIndex = activeYoutubeItems.findIndex(item => item.id === navigation.target);
+      if (targetIndex < 0 || targetIndex === currentYoutubeIndex) return;
+      setCurrentYoutubeIndex(targetIndex);
+      return;
+    }
+    const current = activeMedia[displayIndex];
+    if (!current || current.id !== navigation.from) return;
+    const targetIndex = activeMedia.findIndex(item => item.id === navigation.target);
+    if (targetIndex < 0 || targetIndex === displayIndex) return;
+    setPrevIndex(displayIndex);
+    setTransitioning(true);
+    setCurrentIndex(targetIndex);
+    window.setTimeout(() => {
+      setTransitioning(false);
+      setPrevIndex(null);
+    }, 500);
+  }, [navigation, activeMedia, displayIndex, settings.youtube_enabled, activeYoutubeItems, currentYoutubeIndex]);
   const currentSlideDuration = currentMedia?.slide_duration || settings.slide_duration;
   const isScreenPlayer = playbackRole === 'screen';
   const isSimulatorPlayer = playbackRole === 'simulator';
@@ -106,10 +135,6 @@ export default function SignagePreview({
       return next;
     });
   };
-
-  const activeYoutubeItems = parseYouTubeUrls(settings.youtube_url).filter(
-    item => item.enabled && getYouTubeId(item.url)
-  );
 
   const currentYoutubeIndexRef = useRef(currentYoutubeIndex);
   const activeYoutubeItemsRef = useRef(activeYoutubeItems);
@@ -468,8 +493,20 @@ export default function SignagePreview({
     if (settings.youtube_enabled) {
       const item = activeYoutubeItems[currentYoutubeIndex];
       if (!item) return null;
+      const previousItem = activeYoutubeItems.length > 1
+        ? activeYoutubeItems[(currentYoutubeIndex - 1 + activeYoutubeItems.length) % activeYoutubeItems.length]
+        : null;
+      const nextItem = activeYoutubeItems.length > 1
+        ? activeYoutubeItems[(currentYoutubeIndex + 1) % activeYoutubeItems.length]
+        : null;
       return {
         title: item.title || `YouTube · ${getYouTubeId(item.url)}`,
+        kind: 'youtube' as const,
+        media: getYouTubeId(item.url) ?? undefined,
+        trackId: item.id,
+        previous: previousItem?.id ?? null,
+        next: nextItem?.id ?? null,
+        navigationId: lastNavigationIdRef.current,
         seconds: Number.isFinite(youtubeCurrentTime) ? youtubeCurrentTime : 0,
         state: paused || playerRef.current?.getPlayerState?.() === 2 ? 'paused'
           : playerRef.current?.getPlayerState?.() === 1 ? 'playing' : 'loading',
@@ -477,8 +514,22 @@ export default function SignagePreview({
     }
     if (!currentMedia) return null;
     const video = currentMedia.type === 'video' ? videoRef.current : null;
+    const previousItem = activeMedia.length > 1
+      ? activeMedia[(displayIndex - 1 + activeMedia.length) % activeMedia.length]
+      : null;
+    const nextItem = activeMedia.length > 1
+      ? activeMedia[(displayIndex + 1) % activeMedia.length]
+      : null;
     return {
       title: currentMedia.name,
+      kind: currentMedia.type === 'video' ? 'video' as const : 'image' as const,
+      media: currentMedia.url,
+      fit: currentMedia.scale_mode ?? 'cover',
+      rotation: currentMedia.rotation ?? 0,
+      trackId: currentMedia.id,
+      previous: previousItem?.id ?? null,
+      next: nextItem?.id ?? null,
+      navigationId: lastNavigationIdRef.current,
       seconds: video?.currentTime ?? (currentMedia.type === 'image' ? Math.max(0, (timeTicker - slideStartTime) / 1000) : 0),
       state: paused || video?.paused ? 'paused' : currentMedia.type === 'video' && !video ? 'loading' : 'playing',
     };

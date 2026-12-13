@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import YouTube, { type YouTubePlayer } from 'react-youtube';
 import { Pause, Play } from 'lucide-react';
 import type { MediaItem, SignageSettings, YouTubePlaylist } from '@/lib/db';
-import { selectShopMedia, type ScreenLayout, type StreamSource, type WindowSource } from '@/lib/screenLayout';
+import { navigationForRegion, selectShopMedia, type LayoutConfig, type ScreenLayout, type StreamSource, type WindowSource } from '@/lib/screenLayout';
 import { getYouTubeId } from './YouTubeControl';
 import SignagePreview from './SignagePreview';
 import { usePlaybackSample } from '@/lib/ScreenPlaybackStatus';
@@ -13,13 +13,19 @@ interface StreamProps {
   onFailure: () => void;
   paused?: boolean;
   region?: 'top' | 'bottom' | 'full';
+  navigation?: { id: number; from: string; target: string } | null;
+  trackId?: string;
+  previous?: string | null;
+  next?: string | null;
 }
 
-function HlsPlayback({ source, muted, onFailure, region = 'full' }: StreamProps) {
+function HlsPlayback({ source, muted, onFailure, region = 'full', trackId, previous, next }: StreamProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   usePlaybackSample(region, () => {
     const video = videoRef.current;
-    return { title: 'HLS live stream', seconds: video?.currentTime ?? 0,
+    return { title: 'HLS live stream', kind: 'hls' as const, media: source.value, fit: 'contain',
+      trackId, previous: previous ?? null, next: next ?? null,
+      seconds: video?.currentTime ?? 0,
       state: !video || video.readyState < 2 ? 'loading' : video.ended ? 'ended' : video.paused ? 'paused' : 'playing' };
   });
 
@@ -110,7 +116,7 @@ interface YouTubeStreamProps extends StreamProps {
   title?: string;
 }
 
-function YouTubePlayback({ source, muted, onFailure, paused = false, onEnded, onStarted, loop = true, resumeKey, title, region = 'full' }: YouTubeStreamProps) {
+function YouTubePlayback({ source, muted, onFailure, paused = false, onEnded, onStarted, loop = true, resumeKey, title, region = 'full', trackId, previous, next, navigation }: YouTubeStreamProps) {
   const playerRef = useRef<YouTubePlayer | null>(null);
   const [initialVideo] = useState(() => {
     const checkpoint = readYouTubeCheckpoint(resumeKey);
@@ -122,13 +128,22 @@ function YouTubePlayback({ source, muted, onFailure, paused = false, onEnded, on
   const playingId = useRef<string | null>(null);
   const failureRef = useRef(onFailure);
   failureRef.current = onFailure;
+  const lastNavigationIdRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!navigation || navigation.id === lastNavigationIdRef.current) return;
+    lastNavigationIdRef.current = navigation.id;
+    // Queue owner applies navigation; acknowledge only its selected target.
+    if ((trackId ?? source.value) !== navigation.target) {
+      lastNavigationIdRef.current = null;
+    }
+  }, [navigation, source.value, trackId]);
   usePlaybackSample(region, async () => {
     const player = playerRef.current;
     const label = title || `YouTube · ${source.value}`;
-    if (!player) return { title: label, seconds: 0, state: 'loading' };
+    if (!player) return { title: label, kind: 'youtube' as const, media: source.value, trackId, previous: previous ?? null, next: next ?? null, navigationId: lastNavigationIdRef.current, seconds: 0, state: 'loading' as const };
     const [state, seconds] = await Promise.all([player.getPlayerState(), player.getCurrentTime()]);
-    return { title: label, seconds: Number.isFinite(seconds) ? seconds : 0,
-      state: state === 1 ? 'playing' : state === 2 ? 'paused' : state === 0 ? 'ended' : 'loading' };
+    return { title: label, kind: 'youtube' as const, media: source.value, trackId, previous: previous ?? null, next: next ?? null, navigationId: lastNavigationIdRef.current, seconds: Number.isFinite(seconds) ? seconds : 0,
+      state: state === 1 ? 'playing' as const : state === 2 ? 'paused' as const : state === 0 ? 'ended' as const : 'loading' as const };
   });
 
 
@@ -238,6 +253,7 @@ interface LayoutPlaybackProps {
   topPaused?: boolean;
   bottomPaused?: boolean;
   showWindowControls?: boolean;
+  layoutConfig?: LayoutConfig | null;
 }
 
 function parseYouTubePlaylists(raw?: string): YouTubePlaylist[] {
@@ -250,7 +266,7 @@ function parseYouTubePlaylists(raw?: string): YouTubePlaylist[] {
   }
 }
 
-function YouTubePlaylistPlayback({ playlistId, position, region, settings, muted, paused, onFailure }: { playlistId: string; position: string; region: 'top' | 'bottom'; settings: SignageSettings; muted: boolean; paused: boolean; onFailure: () => void }) {
+function YouTubePlaylistPlayback({ playlistId, position, region, settings, muted, paused, onFailure, navigation }: { playlistId: string; position: string; region: 'top' | 'bottom'; settings: SignageSettings; muted: boolean; paused: boolean; onFailure: () => void; navigation?: { id: number; from: string; target: string } | null }) {
   const playlists = parseYouTubePlaylists(settings.youtube_playlists);
   const playlist = playlists.find(item => item.id === playlistId) ?? playlists[0];
   const tracks = (playlist?.items ?? []).flatMap(item => {
@@ -270,9 +286,21 @@ function YouTubePlaylistPlayback({ playlistId, position, region, settings, muted
 
   const activeIndex = index % Math.max(videoIds.length, 1);
   const videoId = videoIds[activeIndex];
+  const lastNavigationIdRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!navigation || navigation.id === lastNavigationIdRef.current) return;
+    lastNavigationIdRef.current = navigation.id;
+    if (!videoId || videoId !== navigation.from) return;
+    const targetIndex = videoIds.indexOf(navigation.target);
+    if (targetIndex < 0 || targetIndex === activeIndex) return;
+    saveYouTubeCheckpoint(resumeKey, { videoId: navigation.target, seconds: 0 });
+    setIndex(targetIndex);
+  }, [navigation, videoId, videoIds, activeIndex, resumeKey]);
   if (!videoId) {
     return <div className="grid h-full place-items-center bg-zinc-950 p-4 text-center text-xs text-zinc-500">No YouTube videos in this playlist.</div>;
   }
+  const previousId = videoIds.length > 1 ? videoIds[(activeIndex - 1 + videoIds.length) % videoIds.length] : null;
+  const nextId = videoIds.length > 1 ? videoIds[(activeIndex + 1) % videoIds.length] : null;
 
   return (
     <YouTubePlayback
@@ -282,6 +310,10 @@ function YouTubePlaylistPlayback({ playlistId, position, region, settings, muted
       region={region}
       muted={muted}
       paused={paused}
+      trackId={videoId}
+      previous={previousId}
+      next={nextId}
+      navigation={navigation}
       onStarted={() => { consecutiveFailures.current = 0; }}
       onEnded={player => {
         if (paused || (activeIndex === videoIds.length - 1 && settings.youtube_loop === false)) return;
@@ -319,7 +351,7 @@ export default function LayoutPlayback(props: LayoutPlaybackProps) {
   return <LayoutRun key={`${streamKey}:${windowKey}`} {...props} stream={stream} />;
 }
 
-function LayoutRun({ layout, stream, media, settings, transition, muted, fallbackUrl, playlists = [], assets = [], activeItems = [], topPaused: topPausedProp, bottomPaused: bottomPausedProp, showWindowControls = true }: LayoutPlaybackProps & { stream: StreamSource | null }) {
+function LayoutRun({ layout, stream, media, settings, transition, muted, fallbackUrl, playlists = [], assets = [], activeItems = [], topPaused: topPausedProp, bottomPaused: bottomPausedProp, showWindowControls = true, layoutConfig }: LayoutPlaybackProps & { stream: StreamSource | null }) {
   const [failed, setFailed] = useState(false);
   const onFailure = useRef(() => setFailed(true)).current;
   const [topPausedState, setTopPausedState] = useState(false);
@@ -350,7 +382,7 @@ function LayoutRun({ layout, stream, media, settings, transition, muted, fallbac
       const windowMuted = Boolean(muted) || layout.audio !== 'stream';
       return (
         <div className="relative aspect-video min-h-[200px] w-full shrink-0 overflow-hidden bg-black" aria-label={`${position} window YouTube`}>
-          <YouTubePlaylistPlayback region={region} position={position} playlistId={source.playlistId} settings={settings} muted={windowMuted} paused={paused} onFailure={onFailure} />
+          <YouTubePlaylistPlayback region={region} position={position} playlistId={source.playlistId} settings={settings} muted={windowMuted} paused={paused} onFailure={onFailure} navigation={layoutConfig ? navigationForRegion(layoutConfig, region) : null} />
           {showWindowControls && pauseButton(paused, toggle, `${position} window`)}
         </div>
       );
@@ -370,6 +402,7 @@ function LayoutRun({ layout, stream, media, settings, transition, muted, fallbac
               transitionStyle={shop.transition ?? transition}
               paused={paused}
               reportRegion={region}
+              navigation={layoutConfig ? navigationForRegion(layoutConfig, region) : null}
             />}
         {showWindowControls && pauseButton(paused, toggle, `${position} window`)}
       </div>
@@ -419,6 +452,8 @@ function LayoutRun({ layout, stream, media, settings, transition, muted, fallbac
             onCloseFullscreen={() => {}}
             transitionStyle={transition}
             reportRegion={shopRegion}
+            paused={Boolean(layout.topPaused)}
+            navigation={layoutConfig ? navigationForRegion(layoutConfig, shopRegion) : null}
           />}
     </div>
   );

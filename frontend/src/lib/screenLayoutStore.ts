@@ -1,5 +1,5 @@
 import { apiRequest, apiWrite, mediaFileUrl, uploadFile } from './api';
-import type { FallbackImage, LayoutConfig } from './screenLayout';
+import type { FallbackImage, LayoutConfig, PlaybackRegion } from './screenLayout';
 
 export type PublishedLayout = { config: LayoutConfig; revision: number; updated_at: string };
 
@@ -9,6 +9,10 @@ export function readPublishedLayout(signal?: AbortSignal) {
 
 export function publishLayout(config: LayoutConfig, base: PublishedLayout) {
   return apiWrite<PublishedLayout>('layout', { config, revision: base.revision });
+}
+
+export function navigatePlayer(region: PlaybackRegion, direction: 'previous' | 'next', revision: number) {
+  return apiWrite<PublishedLayout>('screen-navigation', { region, direction, revision });
 }
 
 export async function uploadFallbackImage(file: File) {

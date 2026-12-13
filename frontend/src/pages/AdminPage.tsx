@@ -171,6 +171,12 @@ function AdminDashboard({ logout }: { logout?: () => Promise<void> }) {
     setIsFullscreen(false);
   };
 
+  if (new URLSearchParams(window.location.search).get('tv-preview') === '1') {
+    return settings
+      ? <ScreenLayoutControl playlists={playlists} assets={allUploadedMedia} activeItems={mediaList} settings={settings} visible fullPage />
+      : <main role="status" className="grid min-h-[100dvh] place-items-center bg-zinc-950 text-white">Loading TV preview…</main>;
+  }
+
   return (
     <div className="min-h-screen bg-black text-white relative overflow-hidden flex flex-col font-sans">
       {/* Decorative ambient background glows */}

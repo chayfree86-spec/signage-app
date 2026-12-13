@@ -3,8 +3,10 @@ import { apiRequest } from './api';
 
 type Region = 'top' | 'bottom' | 'full';
 type State = 'loading' | 'playing' | 'paused' | 'ended';
-type TrackSample = { title: string; seconds: number; state: State };
-export type PlaybackTrack = TrackSample & { region: Region; kind?: 'youtube' | 'image' | 'video' | 'hls'; media?: string; fit?: string; rotation?: number };
+type TrackSample = { title: string; seconds: number; state: State; kind?: 'youtube' | 'image' | 'video' | 'hls'; media?: string; fit?: string; rotation?: number;
+  trackId?: string; previous?: string | null; next?: string | null; navigationId?: number | null };
+export type PlaybackTrack = TrackSample & { region: Region; kind?: 'youtube' | 'image' | 'video' | 'hls'; media?: string; fit?: string; rotation?: number;
+  trackId?: string; previous?: string | null; next?: string | null; navigationId?: number | null };
 export type PlaybackReport = { layout: 'split' | 'full' | 'fallback'; revision: number | null; tracks: PlaybackTrack[]; source?: 'android' | 'web' };
 type Reading = { report: PlaybackReport | null; age: number | null };
 type Reader = () => Promise<TrackSample | null> | TrackSample | null;

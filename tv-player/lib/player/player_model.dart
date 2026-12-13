@@ -24,6 +24,10 @@ class PlayerModel extends ChangeNotifier {
   bool online = false;
   ScreenProgram? program;
   int? get publishedVolume => _published?.playerVolume;
+  TrackNavigation? navigationFor(String region) {
+    final command = _published?.navigation;
+    return command?.region == region ? command : null;
+  }
 
   Future<void> start() async {
     fallback = await _repository.cachedFallback().catchError(

@@ -56,6 +56,21 @@ class Pane {
   final bool paused;
   final bool loop;
   bool get wide => tracks.isNotEmpty && tracks.first.wide;
+
+  Track? adjacentTrack(int index, int step) {
+    final target = index + step;
+    if (tracks.length < 2) return null;
+    if (!loop && (target < 0 || target >= tracks.length)) return null;
+    return tracks[target % tracks.length];
+  }
+}
+
+class TrackNavigation {
+  const TrackNavigation(this.id, this.region, this.from, this.target);
+  final int id;
+  final String region;
+  final String from;
+  final String target;
 }
 
 class ScreenProgram {
@@ -83,6 +98,16 @@ class PublishedScreen {
 
   Json get _config => object(layout['config']);
   Json get fallback => object(_config['fallback']);
+  TrackNavigation? get navigation {
+    final entry = object(_config['playerNavigation']);
+    final id = entry['id'];
+    final region = entry['region'];
+    final from = entry['from'];
+    final target = entry['target'];
+    return id is int && region is String && from is String && target is String
+        ? TrackNavigation(id, region, from, target)
+        : null;
+  }
   int? get playerVolume {
     final volume = _config['playerVolume'];
     return volume is int && volume >= 0 && volume <= 100 ? volume : null;

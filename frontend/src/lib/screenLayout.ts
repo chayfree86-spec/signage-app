@@ -18,12 +18,14 @@ export type ScreenLayout = {
 };
 export type LayoutSlot = { id: string; start: number; end: number; layout: ScreenLayout };
 export type FallbackImage = { path: string; sha256: string };
+export type PlayerNavigation = { id: number; region: PlaybackRegion; from: string; target: string; expiresAt: number };
 export type LayoutConfig = {
   defaultLayout: ScreenLayout | null;
   override: ScreenLayout | null;
   slots: LayoutSlot[];
   fallback: FallbackImage | null;
   playerVolume?: number | null;
+  playerNavigation?: PlayerNavigation | null;
 };
 
 export const EMPTY_LAYOUT_CONFIG: LayoutConfig = {
@@ -62,6 +64,14 @@ export type PlaybackRegion = 'top' | 'bottom' | 'full';
 export function pauseKey(layout: ScreenLayout, region: PlaybackRegion): 'topPaused' | 'bottomPaused' {
   if (region === 'full') return 'topPaused';
   return (region === 'top') !== (layout.splitPosition === 'shop-top') ? 'topPaused' : 'bottomPaused';
+}
+
+export function navigationForRegion(config: LayoutConfig, region: PlaybackRegion): PlayerNavigation | null {
+  const command = config.playerNavigation;
+  if (!command || command.region !== region) return null;
+  if (typeof command.id !== 'number' || typeof command.from !== 'string' || typeof command.target !== 'string') return null;
+  if (typeof command.expiresAt === 'number' && command.expiresAt * 1000 < Date.now()) return null;
+  return command;
 }
 
 export function setPublishedPause(config: LayoutConfig, time: number, region: PlaybackRegion, paused: boolean): LayoutConfig {

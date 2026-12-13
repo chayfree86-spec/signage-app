@@ -220,6 +220,8 @@ function relLayoutConfig(): array
     if (relTableExists('screen_layout_meta')) {
         $meta = $pdo->query('SELECT * FROM screen_layout_meta ORDER BY id ASC LIMIT 1')->fetch(PDO::FETCH_ASSOC);
         $config['playerVolume'] = isset($meta['player_volume']) ? (int) $meta['player_volume'] : null;
+        $navigation = isset($meta['player_navigation']) ? json_decode($meta['player_navigation'], true) : null;
+        if (($navigation['expiresAt'] ?? 0) > time()) $config['playerNavigation'] = $navigation;
         if ($meta && $meta['fallback_path'] !== null) {
             $config['fallback'] = ['path' => $meta['fallback_path'], 'sha256' => $meta['fallback_sha256']];
         }
@@ -232,6 +234,45 @@ function relLayoutRevision(): int
     if (!relTableExists('screen_layout_meta')) return 0;
     $row = relDb()->query('SELECT revision FROM screen_layout_meta ORDER BY id ASC LIMIT 1')->fetch(PDO::FETCH_ASSOC);
     return $row ? (int) $row['revision'] : 0;
+}
+
+function relNavigatePlayer(string $region, string $direction, int $expectedRevision): array
+{
+    $pdo = relDb();
+    $pdo->beginTransaction();
+    try {
+        $meta = $pdo->query('SELECT id, revision FROM screen_layout_meta ORDER BY id ASC LIMIT 1 FOR UPDATE')->fetch(PDO::FETCH_ASSOC);
+        if (!$meta || (int) $meta['revision'] !== $expectedRevision) {
+            $pdo->rollBack();
+            fail(409, 'The TV layout changed. Try again.');
+        }
+        $row = $pdo->query('SELECT report FROM screen_playback WHERE id = 1
+            AND updated_at > UTC_TIMESTAMP() - INTERVAL 12 SECOND')->fetch(PDO::FETCH_ASSOC);
+        $report = $row ? json_decode($row['report'], true, 512, JSON_THROW_ON_ERROR) : null;
+        $track = null;
+        if (($report['revision'] ?? null) === $expectedRevision) {
+            foreach ($report['tracks'] as $sample) {
+                if ($sample['region'] === $region) $track = $sample;
+            }
+        }
+        $target = $track[$direction] ?? null;
+        $from = $track['trackId'] ?? null;
+        if (!validId($from) || !validId($target) || $from === $target) {
+            $pdo->rollBack();
+            fail(409, 'That track is unavailable. Wait for the TV to report its playlist.');
+        }
+        $command = [
+            'id' => $expectedRevision + 1, 'region' => $region,
+            'from' => $from, 'target' => $target, 'expiresAt' => time() + 18,
+        ];
+        $pdo->prepare('UPDATE screen_layout_meta SET revision = revision + 1, player_navigation = ? WHERE id = ?')
+            ->execute([json_encode($command, JSON_THROW_ON_ERROR), (int) $meta['id']]);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+    return relLayoutRow();
 }
 
 function relLayoutRow(): array
@@ -365,7 +406,7 @@ function relSaveLayout(array $layout, int $expectedRevision): array
     $pdo = relDb();
     $pdo->beginTransaction();
     try {
-        $meta = $pdo->query('SELECT * FROM screen_layout_meta ORDER BY id ASC LIMIT 1')->fetch(PDO::FETCH_ASSOC);
+        $meta = $pdo->query('SELECT * FROM screen_layout_meta ORDER BY id ASC LIMIT 1 FOR UPDATE')->fetch(PDO::FETCH_ASSOC);
         if (!$meta) {
             $pdo->prepare('INSERT INTO screen_layout_meta (revision) VALUES (0)')->execute();
             $meta = $pdo->query('SELECT * FROM screen_layout_meta ORDER BY id ASC LIMIT 1')->fetch(PDO::FETCH_ASSOC);

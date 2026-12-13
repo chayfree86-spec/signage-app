@@ -255,6 +255,10 @@ try {
                 || !is_string($track['title'] ?? null) || strlen($track['title']) > 1000
                 || (isset($track['kind']) && !in_array($track['kind'], ['youtube', 'image', 'video', 'hls'], true))
                 || (isset($track['media']) && (!is_string($track['media']) || strlen($track['media']) > 2048))
+                || (isset($track['trackId']) && $track['trackId'] !== null && !validId($track['trackId']))
+                || (isset($track['previous']) && $track['previous'] !== null && !validId($track['previous']))
+                || (isset($track['next']) && $track['next'] !== null && !validId($track['next']))
+                || (isset($track['navigationId']) && (!is_int($track['navigationId']) || $track['navigationId'] < 0))
                 || !is_numeric($track['seconds'] ?? null) || $track['seconds'] < 0) {
                 fail(422, 'Invalid playback item.');
             }
@@ -298,6 +302,20 @@ try {
     if ($action === 'upload' || $action === 'fallback-upload') respond(upload($action === 'fallback-upload'), 201);
 
     $body = readJson();
+    if ($action === 'screen-navigation') {
+        $region = $body['region'] ?? null;
+        $direction = $body['direction'] ?? null;
+        $revision = $body['revision'] ?? null;
+        if (!in_array($region, ['top', 'bottom', 'full'], true)
+            || !in_array($direction, ['previous', 'next'], true)
+            || !is_int($revision) || $revision < 0) {
+            fail(422, 'Invalid TV navigation command.');
+        }
+        if (!schemaMigrationObjectExists(db(), ['column', 'screen_layout_meta', 'player_navigation'])) {
+            applySchemaMigrations(db());
+        }
+        respond(relNavigatePlayer($region, $direction, $revision));
+    }
     if ($action === 'layout') {
         $layout = $body['config'] ?? null;
         $revision = $body['revision'] ?? null;

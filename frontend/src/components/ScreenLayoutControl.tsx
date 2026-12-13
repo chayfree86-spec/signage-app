@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom';
 import { cloneElement, useEffect, useId, useRef, useState, type ReactElement } from 'react';
-import { CalendarClock, Image, LayoutTemplate, Pause, Play, RefreshCw } from 'lucide-react';
+import { CalendarClock, Image, LayoutTemplate, Pause, Play, RefreshCw, SkipBack, SkipForward } from 'lucide-react';
 import type { MediaItem, Playlist, SignageSettings } from '@/lib/db';
 import {
   addLayoutSlot, EMPTY_LAYOUT_CONFIG, formatIst, getActiveLayout, LAYOUT_LABELS, parseIstDateTime,
@@ -8,7 +8,7 @@ import {
   type LayoutConfig, type PlaybackRegion, type ScreenLayout, type ShopSource, type StreamSource, type WindowSource,
 } from '@/lib/screenLayout';
 import type { YouTubePlaylist } from '@/lib/db';
-import { fallbackImageUrl, publishLayout, uploadFallbackImage } from '@/lib/screenLayoutStore';
+import { fallbackImageUrl, navigatePlayer, publishLayout, uploadFallbackImage } from '@/lib/screenLayoutStore';
 import { usePublishedLayout } from '@/lib/usePublishedLayout';
 import LayoutPlayback from './LayoutPlayback';
 import { ScreenNowPlaying, useTVPlayback } from '@/lib/ScreenPlaybackStatus';
@@ -103,9 +103,10 @@ interface Props {
   activeItems: MediaItem[];
   settings: SignageSettings;
   visible: boolean;
+  fullPage?: boolean;
 }
 
-export default function ScreenLayoutControl({ playlists, assets, activeItems, settings, visible }: Props) {
+export default function ScreenLayoutControl({ playlists, assets, activeItems, settings, visible, fullPage = false }: Props) {
   const { published, status, error, accept, refresh } = usePublishedLayout();
   const config = published?.config ?? EMPTY_LAYOUT_CONFIG;
   const [draft, setDraft] = useState<ScreenLayout>(SHOP_LAYOUT);
@@ -133,6 +134,7 @@ export default function ScreenLayoutControl({ playlists, assets, activeItems, se
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [draftPreview, setDraftPreview] = useState(false);
   const [playbackCommand, setPlaybackCommand] = useState<{ revision: number; region: PlaybackRegion; paused: boolean } | null>(null);
+  const [navigation, setNavigation] = useState<{ id: number; region: PlaybackRegion; sentAt: number } | null>(null);
   const reading = useTVPlayback(visible);
   const report = reading && now - reading.sampledAt < 12000 ? reading.report : null;
   const canPublish = Boolean(published && status === 'ready');
@@ -143,6 +145,8 @@ export default function ScreenLayoutControl({ playlists, assets, activeItems, se
   const awaitingTV = playbackCommand && (!report || report.revision === null || report.revision < playbackCommand.revision ||
     (report.revision === playbackCommand.revision && !report.tracks.some(track => track.region === playbackCommand.region &&
       (playbackCommand.paused ? track.state === 'paused' : track.state === 'playing'))));
+  const awaitingNavigation = navigation && now - navigation.sentAt < 18000 &&
+    !report?.tracks.some(track => track.region === navigation.region && track.navigationId === navigation.id);
   const draftStream = draft.mode === 'shop' ? null : parseStream(streamType, sourceInput);
   const shop = selectShopMedia(draft.shop, playlists, assets, activeItems);
   const fallbackUrl = fallbackImageUrl(config.fallback);
@@ -202,6 +206,37 @@ export default function ScreenLayoutControl({ playlists, assets, activeItems, se
     }, message);
   };
 
+  const playerControls = (region: PlaybackRegion) => {
+    if (!liveLayout || (liveLayout.mode === 'split') !== (region !== 'full')) return null;
+    const paused = Boolean(liveLayout[pauseKey(liveLayout, region)]);
+    const label = region === 'full' ? 'screen' : region;
+    const track = report?.tracks.find(item => item.region === region);
+    const canNavigate = !pendingDisabled && !awaitingNavigation && report?.revision === published?.revision;
+    const button = 'grid h-8 w-10 place-items-center rounded-md border border-zinc-700 text-white hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-yellow-400 disabled:opacity-35';
+    const navigate = (direction: 'previous' | 'next') => {
+      if (!published || !canNavigate || !track?.[direction]) return;
+      void perform(async () => {
+        const row = await navigatePlayer(region, direction, published.revision);
+        accept(row);
+        setNavigation({ id: row.revision, region, sentAt: Date.now() });
+      }, 'Track change sent to the TV.');
+    };
+    return (
+      <div role="group" aria-label={`Playback controls for ${label}`} className="flex shrink-0 items-center justify-center gap-2 border-y border-zinc-800 bg-zinc-950 px-2 py-1.5">
+        <button type="button" className={button} disabled={!canNavigate || !track?.previous} aria-label={`Previous track on ${label}`} title="Previous track" onClick={() => navigate('previous')}><SkipBack size={15} /></button>
+        <button type="button" className={button} disabled={pendingDisabled} aria-label={`${paused ? 'Play' : 'Pause'} ${label}`} title={paused ? 'Play' : 'Pause'}
+          onClick={() => mutate(
+            current => setPublishedPause(current, Date.now(), region, !paused),
+            paused ? 'Play command sent to the TV.' : 'Pause command sent to the TV.',
+            revision => setPlaybackCommand({ revision, region, paused: !paused }),
+          )}>
+          {paused ? <Play size={15} /> : <Pause size={15} />}
+        </button>
+        <button type="button" className={button} disabled={!canNavigate || !track?.next} aria-label={`Next track on ${label}`} title="Next track" onClick={() => navigate('next')}><SkipForward size={15} /></button>
+      </div>
+    );
+  };
+
   function validatedDraft(publishedLayout?: ScreenLayout | null): ScreenLayout {
     const pause = (region: PlaybackRegion) => publishedLayout &&
       (publishedLayout.mode === 'split') === (region !== 'full')
@@ -246,11 +281,26 @@ export default function ScreenLayoutControl({ playlists, assets, activeItems, se
     setSourceInput(layout.stream?.value ?? '');
   }
 
+  if (fullPage) return (
+    <main className="flex h-[100dvh] flex-col bg-zinc-950 text-white">
+      <header className="flex shrink-0 items-center justify-between border-b border-zinc-800 px-4 py-2">
+        <h1 className="text-sm font-semibold">Live TV Preview</h1>
+        <a href="/" className={secondary}>Back to admin</a>
+      </header>
+      <div className="flex min-h-0 flex-1 justify-center overflow-hidden">
+        <div className="h-full max-w-full" style={{ aspectRatio: '9 / 16' }}>
+          <TvPlaybackPreview report={report} sampledAt={reading?.sampledAt ?? 0} fallbackUrl={fallbackUrl} split={liveLayout?.mode === 'split'} controls={playerControls} />
+        </div>
+      </div>
+      {(error || notice || awaitingTV || awaitingNavigation) && <p role={notice?.error || error ? 'alert' : 'status'} className="shrink-0 px-4 py-2 text-center text-xs text-zinc-300">{error || notice?.text || 'Waiting for TV confirmation'}</p>}
+    </main>
+  );
+
   return (
     <div className="w-full space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-yellow-400"><LayoutTemplate size={17} /><h2 className="text-base font-semibold text-white">Screen Layout</h2></div>
-        <a href="./screen/" target="_blank" rel="noopener noreferrer" className={secondary}>Open TV Screen</a>
+        <a href="?tv-preview=1" target="_blank" rel="noopener noreferrer" className={secondary}>Open TV Screen</a>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800/70 bg-zinc-950/60 px-3 py-2 text-xs">
@@ -447,35 +497,9 @@ export default function ScreenLayoutControl({ playlists, assets, activeItems, se
             <div className="w-full overflow-hidden rounded-xl border border-zinc-700 bg-black" style={{ aspectRatio: '9 / 16' }}>
               {visible && (draftPreview
                 ? <LayoutPlayback layout={{ ...draft, stream: draftStream, topPaused: false, bottomPaused: false }} media={shop.items} settings={settings} transition={shop.transition} muted fallbackUrl={fallbackUrl} playlists={playlists} assets={assets} activeItems={activeItems} showWindowControls={false} />
-                : <TvPlaybackPreview report={report} sampledAt={reading?.sampledAt ?? 0} fallbackUrl={fallbackUrl} />)}
+                : <TvPlaybackPreview report={report} sampledAt={reading?.sampledAt ?? 0} fallbackUrl={fallbackUrl} split={liveLayout?.mode === 'split'} controls={playerControls} />)}
             </div>
-            {!draftPreview && liveLayout && (
-              <>
-                <div className="mt-2 flex gap-2">
-                  {(liveLayout.mode === 'split' ? ['top', 'bottom'] as const : ['full'] as const).map(region => {
-                    const paused = Boolean(liveLayout[pauseKey(liveLayout, region)]);
-                    const label = region === 'full' ? 'screen' : region;
-                    return (
-                      <button
-                        key={region}
-                        type="button"
-                        disabled={pendingDisabled}
-                        className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-zinc-700 px-2 py-2 text-xs font-bold hover:bg-zinc-800 disabled:opacity-40"
-                        onClick={() => mutate(
-                          current => setPublishedPause(current, Date.now(), region, !paused),
-                          paused ? 'Play command sent to the TV.' : 'Pause command sent to the TV.',
-                          revision => setPlaybackCommand({ revision, region, paused: !paused }),
-                        )}
-                      >
-                        {paused ? <Play size={13} /> : <Pause size={13} />}
-                        {paused ? 'Play' : 'Pause'} {label}
-                      </button>
-                    );
-                  })}
-                </div>
-                {awaitingTV && <p role="status" className="mt-2 text-xs text-zinc-400">Waiting for TV confirmation</p>}
-              </>
-            )}
+            {!draftPreview && (awaitingTV || awaitingNavigation) && <p role="status" className="mt-2 text-xs text-zinc-400">Waiting for TV confirmation</p>}
           </div>
         </div>
       </div>

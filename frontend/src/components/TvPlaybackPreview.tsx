@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import YouTube, { type YouTubePlayer } from 'react-youtube';
 import type { PlaybackReport, PlaybackTrack } from '@/lib/ScreenPlaybackStatus';
+import type { PlaybackRegion } from '@/lib/screenLayout';
 
 function targetSeconds(track: PlaybackTrack, sampledAt: number) {
   return track.seconds + (track.state === 'playing' ? Math.max(0, Date.now() - sampledAt) / 1000 : 0);
@@ -95,34 +96,35 @@ function mediaUrl(track: PlaybackTrack): string | null {
   }
 }
 
-export default function TvPlaybackPreview({ report, sampledAt, fallbackUrl }: {
+export default function TvPlaybackPreview({ report, sampledAt, fallbackUrl, split, controls }: {
   report: PlaybackReport | null; sampledAt: number; fallbackUrl: string | null;
+  split: boolean; controls: (region: PlaybackRegion) => ReactNode;
 }) {
   if (report?.layout === 'fallback' && fallbackUrl) {
     return <img className="h-full w-full object-contain" src={fallbackUrl} alt="TV offline fallback" />;
   }
-  if (!report) {
-    return <div className="grid h-full place-items-center p-3 text-center text-sm text-zinc-400">Waiting for TV playback</div>;
-  }
-  const regions = report.layout === 'split' ? ['top', 'bottom'] : ['full'];
+  const regions: PlaybackRegion[] = (report ? report.layout === 'split' : split) ? ['top', 'bottom'] : ['full'];
   const wide = (kind?: string) => kind === 'youtube' || kind === 'hls';
-  const singleWide = report.tracks.filter(track => wide(track.kind)).length === 1;
+  const singleWide = report?.tracks.filter(track => wide(track.kind)).length === 1;
   return <div className="flex h-full flex-col overflow-hidden bg-black">
     {regions.map(region => {
-      const track = report.tracks.find(item => item.region === region);
-      const fixedHeight = report.layout === 'split' && singleWide && wide(track?.kind);
+      const track = report?.tracks.find(item => item.region === region);
+      const fixedHeight = regions.length === 2 && singleWide && wide(track?.kind);
       const url = track && mediaUrl(track);
       const style: CSSProperties = {
         objectFit: track?.fit === 'contain' ? 'contain' : track?.fit === 'stretch' ? 'fill' : 'cover',
         transform: track?.rotation ? `rotate(${track.rotation}deg)` : undefined,
       };
       const youtube = track?.kind === 'youtube' && /^[\w-]{11}$/.test(track.media ?? '');
-      return <div key={region} className={`min-h-0 w-full overflow-hidden ${fixedHeight ? 'aspect-video shrink-0' : 'flex-1'}`}>
+      return <section key={region} className={`flex min-h-0 w-full flex-col ${fixedHeight ? 'shrink-0' : 'flex-1'}`}>
+        <div className={`min-h-0 overflow-hidden ${fixedHeight ? 'aspect-video' : 'flex-1'}`}>
         {track && youtube && <div className="flex h-full items-center"><div className="aspect-video w-full"><YoutubeMirror key={track.media} track={track} sampledAt={sampledAt} /></div></div>}
         {track?.kind === 'image' && url && <img className="h-full w-full" style={style} src={url} alt={track.title} />}
         {track && (track.kind === 'video' || track.kind === 'hls') && url && <VideoMirror key={url} track={track} sampledAt={sampledAt} url={url} style={style} />}
-        {(!track || (!youtube && !url)) && <div className="grid h-full place-items-center p-3 text-xs text-zinc-400">{track?.title ?? 'Waiting for media'}</div>}
-      </div>;
+          {(!track || (!youtube && !url)) && <div className="grid h-full place-items-center p-3 text-xs text-zinc-400">{track?.title ?? 'Waiting for TV playback'}</div>}
+        </div>
+        {controls(region)}
+      </section>;
     })}
   </div>;
 }

@@ -13,11 +13,13 @@ class PlaybackPane extends StatefulWidget {
   const PlaybackPane({
     super.key,
     required this.pane,
+    this.navigation,
     required this.volume,
     required this.onSample,
     required this.onStreamUnavailable,
   });
   final Pane pane;
+  final TrackNavigation? navigation;
   final int volume;
   final ValueChanged<Json?> onSample;
   final VoidCallback onStreamUnavailable;
@@ -37,6 +39,7 @@ class _PlaybackPaneState extends State<PlaybackPane> {
   int _index = 0;
   int _generation = 0;
   int _failures = 0;
+  int? _lastNavigationId;
   bool _advanced = false;
   bool _ended = false;
   bool _imageReady = false;
@@ -57,6 +60,7 @@ class _PlaybackPaneState extends State<PlaybackPane> {
   void didUpdateWidget(covariant PlaybackPane oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!_sameQueue(oldWidget.pane.tracks, widget.pane.tracks)) {
+      _lastNavigationId = widget.navigation?.id ?? _lastNavigationId;
       final previous = oldWidget.pane.tracks.elementAtOrNull(_index)?.identity;
       final next = widget.pane.tracks.indexWhere(
         (track) => track.identity == previous,
@@ -64,6 +68,8 @@ class _PlaybackPaneState extends State<PlaybackPane> {
       _index = next < 0 ? 0 : next;
       _failures = 0;
       _startTrack();
+    } else if (_applyNavigation()) {
+      return;
     } else if (_unavailable && oldWidget.pane.paused && !widget.pane.paused) {
       _retrySource();
     } else if (oldWidget.pane.paused != widget.pane.paused ||
@@ -72,6 +78,19 @@ class _PlaybackPaneState extends State<PlaybackPane> {
     } else if (oldWidget.volume != widget.volume) {
       unawaited(_applyVolume());
     }
+  }
+
+  bool _applyNavigation() {
+    final command = widget.navigation;
+    if (command == null || command.id == _lastNavigationId) return false;
+    _lastNavigationId = command.id;
+    if (_track?.id != command.from) return false;
+    final next = widget.pane.tracks.indexWhere((track) => track.id == command.target);
+    if (next < 0 || next == _index) return false;
+    _index = next;
+    _failures = 0;
+    _startTrack();
+    return true;
   }
 
   bool _sameQueue(List<Track> first, List<Track> second) {
@@ -393,6 +412,10 @@ class _PlaybackPaneState extends State<PlaybackPane> {
     'media': track.source,
     'fit': track.fit,
     'rotation': track.rotation,
+    if (track.id.length <= 160) 'trackId': track.id,
+    'previous': widget.pane.adjacentTrack(_index, -1)?.id,
+    'next': widget.pane.adjacentTrack(_index, 1)?.id,
+    'navigationId': _lastNavigationId,
   };
 
   void _closeYoutube() {

@@ -202,7 +202,7 @@ export default function ScreenPage() {
         <div data-connection={layoutStatus} className="fixed inset-0 bg-black">
           <LayoutPlayback layout={layout} media={shop.items} settings={settings}
             transition={shop.transition ?? activeTransitionStyle} fallbackUrl={fallbackUrl}
-            playlists={playlists} assets={assets} activeItems={mediaList} />
+            playlists={playlists} assets={assets} activeItems={mediaList} layoutConfig={published?.config} />
         </div>
       ) : (
         <SignagePreview mediaList={mediaList} settings={settings} isFullscreen={false}
