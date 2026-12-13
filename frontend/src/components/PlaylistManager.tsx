@@ -22,7 +22,8 @@ import {
   ChevronDown,
   Layers,
   Power,
-  Radio
+  Radio,
+  Upload
 } from 'lucide-react';
 import { 
   DndContext, 
@@ -38,10 +39,12 @@ import {
   SortableContext, 
   sortableKeyboardCoordinates, 
   verticalListSortingStrategy,
+  rectSortingStrategy,
   useSortable
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { MediaItem, Playlist, uploadMediaItem, deleteMediaItem, deletePlaylistRecord, isSupportedMediaFile, resolveActivePlaylist } from '@/lib/db';
+import { TRANSITION_LIBRARY, type TransitionStyle } from '@/lib/transitions';
 import { usePublishedLayout } from '@/lib/usePublishedLayout';
 import { useTVPlayback } from '@/lib/ScreenPlaybackStatus';
 import { getActiveLayout, playingPlaylistIds } from '@/lib/screenLayout';
@@ -63,24 +66,64 @@ interface SortablePlaylistMediaCardProps {
   item: MediaItem;
   onDeleteItem: (id: string) => void;
   onToggleActiveItem: (id: string, active: boolean) => void;
-  onUpdateItemDetails: (id: string, name: string, slideDuration: number) => void;
+  onEditDuration: (item: MediaItem) => void;
   isSelected: boolean;
-  onToggleSelect: (id: string, checked: boolean) => void;
+  onToggleSelect: (id: string, selected: boolean) => void;
   onEditImage: (item: MediaItem) => void;
   isPlaying?: boolean;
   progressPercent?: number;
 }
 
-function SortablePlaylistMediaCard({ 
-  item, 
-  onDeleteItem, 
+function IconTip({
+  label,
+  children,
+  align = 'center',
+}: {
+  label: string;
+  children: React.ReactNode;
+  align?: 'left' | 'center' | 'right';
+}) {
+  const pos =
+    align === 'left'
+      ? 'left-0'
+      : align === 'right'
+        ? 'right-0'
+        : 'left-1/2 -translate-x-1/2';
+  return (
+    <div className="relative inline-flex group/tip">
+      {children}
+      <span
+        role="tooltip"
+        className={`pointer-events-none absolute top-full mt-1.5 z-50 whitespace-nowrap rounded-lg border border-zinc-800 bg-zinc-950 px-2 py-1 text-[10px] font-medium text-zinc-200 shadow-xl opacity-0 transition-opacity duration-150 group-hover/tip:opacity-100 group-focus-within/tip:opacity-100 ${pos}`}
+      >
+        {label}
+      </span>
+    </div>
+  );
+}
+
+function formatDurationBadge(seconds?: number): string {
+  const s = seconds || 8;
+  if (s >= 60 && s % 60 === 0) return `${s / 60}m`;
+  if (s >= 60) return `${Math.floor(s / 60)}m ${s % 60}s`;
+  return `${s}s`;
+}
+
+function shortTransitionLabel(id: string): string {
+  const found = TRANSITION_LIBRARY.find(t => t.id === id);
+  return found ? found.label.replace(' (Default)', '') : id;
+}
+
+function SortablePlaylistMediaCard({
+  item,
+  onDeleteItem,
   onToggleActiveItem,
-  onUpdateItemDetails,
+  onEditDuration,
   isSelected,
   onToggleSelect,
   onEditImage,
   isPlaying = false,
-  progressPercent = 0
+  progressPercent = 0,
 }: SortablePlaylistMediaCardProps) {
   const {
     attributes,
@@ -91,10 +134,6 @@ function SortablePlaylistMediaCard({
     isDragging
   } = useSortable({ id: item.id });
 
-  const [isEditing, setIsEditing] = useState(false);
-  const [editedName, setEditedName] = useState(item.name);
-  const [editedDuration, setEditedDuration] = useState(item.slide_duration || 8);
-
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
@@ -102,178 +141,120 @@ function SortablePlaylistMediaCard({
     opacity: isDragging ? 0.6 : 1,
   };
 
-  const handleSave = () => {
-    onUpdateItemDetails(item.id, editedName, Number(editedDuration));
-    setIsEditing(false);
-  };
-
   return (
     <div
       ref={setNodeRef}
       style={style}
-      onDoubleClick={() => {
-        if (!isEditing) {
-          setEditedName(item.name);
-          setEditedDuration(item.slide_duration || 8);
-          setIsEditing(true);
-        }
-      }}
-      className={`group relative flex flex-col gap-3.5 p-3 rounded-2xl transition-all duration-300 select-none cursor-pointer overflow-hidden ${
+      className={`group relative flex w-40 shrink-0 flex-col gap-2 p-2.5 rounded-2xl transition-all select-none overflow-hidden ${
         isPlaying
-          ? 'glass-panel bg-yellow-500/5 border border-yellow-500/40 shadow-lg shadow-yellow-500/5 ring-1 ring-yellow-500/20'
+          ? 'bg-yellow-500/5 border border-yellow-500/50 ring-1 ring-yellow-500/20'
           : item.active 
-            ? 'glass-panel bg-zinc-900/50 border border-zinc-800/80 hover:border-yellow-500/20' 
-            : 'bg-zinc-950/20 border border-zinc-900/40 opacity-55 hover:opacity-80'
+            ? 'bg-zinc-950/70 border border-zinc-800/90 hover:border-zinc-700' 
+            : 'bg-zinc-950/30 border border-zinc-900 opacity-55 hover:opacity-80'
       }`}
     >
-      <div className="flex items-center gap-3">
-        {/* Grip Handle */}
-        <div 
-          {...attributes} 
-          {...listeners} 
-          className="cursor-grab active:cursor-grabbing p-1.5 text-zinc-500 hover:text-yellow-500 transition-colors"
-        >
-          <GripVertical size={16} />
-        </div>
-
-        {/* Custom Checkbox selector */}
-        <div 
-          className="shrink-0 flex items-center justify-center p-0.5"
-          onClick={(e) => e.stopPropagation()} // Prevent double clicks on checkbox triggering edit mode!
-        >
-          <ThemedCheckbox
-            checked={isSelected}
-            onChange={checked => onToggleSelect(item.id, checked)}
-            label={`Select ${item.name}`}
-          />
-        </div>
-
-        {/* Thumbnail preview with edit click handler */}
-        <div 
-          onClick={(e) => {
-            e.stopPropagation();
-            onEditImage(item);
-          }}
-          className={`relative w-12 h-12 bg-black rounded-lg overflow-hidden border flex items-center justify-center shrink-0 cursor-pointer hover:border-yellow-500 hover:ring-2 hover:ring-yellow-500/20 transition-all group/thumb ${
-            isPlaying ? 'border-yellow-500 ring-2 ring-yellow-500/30' : 'border-zinc-850'
-          }`}
-          title="Click to Replace or Switch Media"
-        >
-          {item.type === 'video' ? (
-            <>
-              <video src={item.url} className="w-full h-full object-cover" muted />
-              <div className="absolute inset-0 bg-black/35 flex items-center justify-center group-hover/thumb:bg-black/10 transition-colors">
-                <Film size={12} className="text-yellow-500" />
-              </div>
-            </>
-          ) : (
-            <img src={item.url} alt={item.name} className="w-full h-full object-cover group-hover/thumb:scale-105 transition-transform" />
-          )}
-          {isPlaying && (
-            <div className="absolute top-0.5 left-0.5 z-10 px-1 py-0.5 rounded bg-emerald-500/90 text-[7px] font-black text-white tracking-widest uppercase animate-pulse flex items-center gap-0.5 shadow-md">
-              <span className="w-1 h-1 rounded-full bg-white animate-ping" />
-              LIVE
+      {/* Top Clip Toolbar: Drag, Checkbox, Eye, Delete */}
+      <div className="flex items-center justify-between gap-1">
+        <div className="flex items-center gap-1">
+          <IconTip label="Drag to reorder" align="left">
+            <div 
+              {...attributes} 
+              {...listeners} 
+              className="cursor-grab active:cursor-grabbing p-1 text-zinc-500 hover:text-yellow-400 transition-colors"
+            >
+              <GripVertical size={13} />
             </div>
-          )}
-          <div className="absolute inset-0 bg-black/50 opacity-0 group-hover/thumb:opacity-100 flex items-center justify-center transition-opacity">
-            <RotateCw size={12} className="text-yellow-500 animate-spin-slow" />
-          </div>
-        </div>
-
-        {/* Info */}
-        <div className="flex-1 min-w-0">
-          {isEditing ? (
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                value={editedName}
-                onChange={(e) => setEditedName(e.target.value)}
-                className="bg-zinc-950 border border-zinc-850 rounded px-2 py-1 text-xs text-white outline-none focus:border-yellow-500/50 w-full"
+          </IconTip>
+          <IconTip label={isSelected ? 'Deselect' : 'Select'} align="left">
+            <div onClick={(e) => e.stopPropagation()}>
+              <ThemedCheckbox
+                checked={isSelected}
+                onChange={checked => onToggleSelect(item.id, checked)}
+                label={`Select ${item.name}`}
               />
-              <button 
-                onClick={handleSave}
-                className="p-1 rounded bg-yellow-500/20 border border-yellow-500/30 text-yellow-500 hover:bg-yellow-500 hover:text-black cursor-pointer transition-colors"
-              >
-                <Check size={12} />
-              </button>
             </div>
-          ) : (
-            <div className="flex items-center gap-1.5 group/name">
-              <p className="text-xs font-semibold text-zinc-200 truncate">{item.name}</p>
-              {isPlaying && (
-                <span className="shrink-0 flex items-center gap-1 px-1.5 py-0.5 rounded bg-yellow-500/10 border border-yellow-500/30 text-[8px] font-extrabold text-yellow-500 tracking-wider shadow-sm animate-pulse">
-                  PLAYING
-                </span>
-              )}
-              <button 
-                onClick={() => {
-                  setEditedName(item.name);
-                  setEditedDuration(item.slide_duration || 8);
-                  setIsEditing(true);
-                }}
-                className="opacity-0 group-hover/name:opacity-100 p-0.5 text-zinc-500 hover:text-yellow-500 transition-opacity cursor-pointer"
-              >
-                <Edit2 size={10} />
-              </button>
-            </div>
-          )}
-          <p className="text-[10px] text-zinc-500 mt-0.5">
-            Duration: <span className="text-yellow-500/80 font-semibold">{item.slide_duration || 8}s</span> 
-            {item.type === 'video' && ' (Video plays fully)'}
-          </p>
+          </IconTip>
         </div>
 
-        {/* Item Active and Delete Actions */}
-        <div className="flex items-center gap-1 shrink-0">
-          <button
-            onClick={() => onToggleActiveItem(item.id, !item.active)}
-            className={`p-2 rounded-xl border transition-colors cursor-pointer ${
-              item.active 
-                ? 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:bg-zinc-800 hover:text-white' 
-                : 'bg-zinc-950 border-zinc-900 text-zinc-650 hover:bg-zinc-900 hover:text-zinc-400'
-            }`}
-            title={item.active ? 'Disable in playlist' : 'Enable in playlist'}
-          >
-            {item.active ? <Eye size={13} /> : <EyeOff size={13} />}
-          </button>
-          <button
-            onClick={() => onDeleteItem(item.id)}
-            className="p-2 rounded-xl bg-red-950/20 border border-red-900/30 text-red-500 hover:bg-red-500 hover:text-black hover:border-red-500 transition-all cursor-pointer"
-            title="Remove from playlist"
-          >
-            <Trash2 size={13} />
-          </button>
+        <div className="flex items-center gap-1">
+          <IconTip label={item.active ? 'Hide clip' : 'Show clip'} align="right">
+            <button
+              type="button"
+              onClick={() => onToggleActiveItem(item.id, !item.active)}
+              aria-label={item.active ? 'Hide clip' : 'Show clip'}
+              className={`p-1 rounded-lg border transition-colors cursor-pointer ${
+                item.active 
+                  ? 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:text-white' 
+                  : 'bg-zinc-950 border-zinc-900 text-zinc-600 hover:text-zinc-300'
+              }`}
+            >
+              {item.active ? <Eye size={11} /> : <EyeOff size={11} />}
+            </button>
+          </IconTip>
+          <IconTip label="Remove clip" align="right">
+            <button
+              type="button"
+              onClick={() => onDeleteItem(item.id)}
+              aria-label="Remove clip"
+              className="p-1 rounded-lg border border-red-900/30 bg-red-950/20 text-red-400 hover:bg-red-500 hover:text-black transition-colors cursor-pointer"
+            >
+              <Trash2 size={11} />
+            </button>
+          </IconTip>
         </div>
       </div>
 
-      {/* Expanded Edit options inside media card */}
-      {isEditing && (
-        <div className="bg-zinc-950/60 border border-zinc-900 rounded-xl p-3 space-y-2 mt-0.5">
-          <div className="flex flex-col gap-1.5">
-            <span className="text-[10px] text-zinc-500 font-bold uppercase tracking-wider">
-              Slide Duration Override
-            </span>
-            <div className="flex items-center gap-3">
-              <ThemedSlider
-                value={editedDuration}
-                min={3}
-                max={60}
-                onChange={setEditedDuration}
-                label="Slide duration override"
-              />
-              <span className="text-xs font-mono font-bold text-yellow-500 shrink-0 w-8 text-right">
-                {editedDuration}s
-              </span>
+      {/* Clip Thumbnail */}
+      <div 
+        onClick={() => onEditImage(item)}
+        className={`relative h-24 w-full bg-black rounded-xl overflow-hidden border flex items-center justify-center cursor-pointer hover:border-yellow-500/60 transition-all group/thumb ${
+          isPlaying ? 'border-yellow-500' : 'border-zinc-800'
+        }`}
+      >
+        {item.type === 'video' ? (
+          <>
+            <video src={item.url} className="w-full h-full object-cover" muted />
+            <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
+              <Film size={14} className="text-yellow-400" />
             </div>
+          </>
+        ) : (
+          <img src={item.url} alt={item.name} className="w-full h-full object-cover group-hover/thumb:scale-105 transition-transform" />
+        )}
+        {isPlaying && (
+          <div className="absolute top-1 left-1 z-10 px-1.5 py-0.5 rounded bg-emerald-500/90 text-[7px] font-black text-white tracking-widest uppercase flex items-center gap-0.5">
+            <span className="w-1 h-1 rounded-full bg-white animate-ping" />
+            LIVE
           </div>
-        </div>
-      )}
+        )}
+      </div>
+
+      {/* Clip Name & Clickable Duration */}
+      <div className="flex items-center justify-between gap-1.5 min-w-0">
+        <p className="text-[11px] font-medium text-zinc-200 truncate">{item.name}</p>
+        {item.type === 'video' ? (
+          <span className="shrink-0 rounded-md border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 text-[9px] font-medium text-zinc-400">
+            Video
+          </span>
+        ) : (
+          <IconTip label="Change hold duration" align="right">
+            <button
+              type="button"
+              onClick={() => onEditDuration(item)}
+              className="shrink-0 inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900/80 px-1.5 py-0.5 text-[10px] font-mono font-semibold text-yellow-400 hover:border-yellow-500/50 hover:bg-yellow-500/10 cursor-pointer transition-colors"
+            >
+              <Clock size={9} />
+              {formatDurationBadge(item.slide_duration)}
+            </button>
+          </IconTip>
+        )}
+      </div>
 
       {/* Progress Bar */}
       {isPlaying && (
-        <div className="absolute bottom-0 inset-x-0 h-1 bg-zinc-950/60 z-20">
+        <div className="absolute bottom-0 inset-x-0 h-0.5 bg-zinc-950/60 z-20">
           <div 
-            className="h-full bg-gradient-to-r from-yellow-500 to-amber-500 shadow-[0_0_8px_rgba(250,204,21,0.5)] transition-all duration-200 ease-linear"
+            className="h-full bg-gradient-to-r from-yellow-500 to-amber-500 transition-all duration-200 ease-linear"
             style={{ width: `${progressPercent}%` }}
           />
         </div>
@@ -503,6 +484,21 @@ export default function PlaylistManager({
     message: string;
     onConfirm: () => void | Promise<void>;
   } | null>(null);
+
+  // Per-cut transition editor & per-slide duration editor modals
+  const [cutEditor, setCutEditor] = useState<{
+    itemId: string;
+    prevUrl: string;
+    nextUrl: string;
+    style: TransitionStyle;
+  } | null>(null);
+  const [durationEditor, setDurationEditor] = useState<{
+    itemId: string;
+    name: string;
+    seconds: number;
+  } | null>(null);
+  const [showScheduleModal, setShowScheduleModal] = useState(false);
+  const [showDefaultTransitionModal, setShowDefaultTransitionModal] = useState(false);
   
   // Custom media visual editor modal state
   const [editingItem, setEditingItem] = useState<MediaItem | null>(null);
@@ -870,6 +866,31 @@ export default function PlaylistManager({
     onPlaylistsChange(updated);
   };
 
+  const handleApplyCutTransition = (itemId: string, style: TransitionStyle) => {
+    if (!selectedPlaylistId) return;
+    const updated = playlists.map(p => {
+      if (p.id !== selectedPlaylistId) return p;
+      return {
+        ...p,
+        items: p.items.map(item => (item.id === itemId ? { ...item, transition_style: style } : item)),
+      };
+    });
+    onPlaylistsChange(updated);
+  };
+
+  const handleApplyAllTransitions = (style: TransitionStyle) => {
+    if (!selectedPlaylistId) return;
+    const updated = playlists.map(p => {
+      if (p.id !== selectedPlaylistId) return p;
+      return {
+        ...p,
+        transition_style: style,
+        items: p.items.map(item => ({ ...item, transition_style: undefined })),
+      };
+    });
+    onPlaylistsChange(updated);
+  };
+
   const handleReplacePlaylistItem = (newAsset: MediaItem) => {
     if (!selectedPlaylistId || !managedPlaylist || !editingItem) return;
 
@@ -1151,18 +1172,21 @@ export default function PlaylistManager({
         // ----------------------------------------------------
         // STATE 2: DETAILED PLAYLIST EDITING VIEW
         // ----------------------------------------------------
-        <div className="space-y-5">
+        <div className="space-y-4">
           
-          {/* Header & Back Navigation */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-900 pb-3">
+          {/* Top Video Mixing Studio Toolbar */}
+          <div className="sticky top-[68px] z-20 flex flex-wrap items-center justify-between gap-3 border-b border-zinc-900 bg-black/90 backdrop-blur-md py-3">
             <div className="flex min-w-0 items-center gap-2.5">
-              <button
-                onClick={() => setSelectedPlaylistId(null)}
-                aria-label="Back to playlists"
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-zinc-950 border border-zinc-800 text-zinc-400 hover:text-white hover:border-zinc-700 transition-colors cursor-pointer"
-              >
-                <ChevronLeft size={16} />
-              </button>
+              <IconTip label="Back to playlists" align="left">
+                <button
+                  type="button"
+                  onClick={() => setSelectedPlaylistId(null)}
+                  aria-label="Back to playlists"
+                  className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-zinc-950 border border-zinc-800 text-zinc-400 hover:text-white hover:border-zinc-700 transition-colors cursor-pointer"
+                >
+                  <ChevronLeft size={16} />
+                </button>
+              </IconTip>
 
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <input
@@ -1189,398 +1213,634 @@ export default function PlaylistManager({
                   </span>
                 )}
 
+                <span className="rounded-full border border-zinc-800 bg-zinc-950 px-2 py-0.5 text-[10px] font-mono text-zinc-400">
+                  {managedPlaylist?.items.length || 0} clips · {formatDurationBadge(
+                    (managedPlaylist?.items || []).reduce((acc, it) => acc + (it.type === 'image' ? (it.slide_duration || 8) : 0), 0)
+                  )}
+                </span>
+
                 {syncState !== 'idle' && (
                   <span role="status" className="text-[11px] text-zinc-500">{syncState === 'syncing' ? 'Saving…' : syncState === 'synced' ? 'Saved' : 'Save failed'}</span>
                 )}
               </div>
             </div>
 
-            {/* Manual Toggle & Delete */}
-            <div className="flex items-center gap-2 flex-wrap">
-              <button
-                onClick={() => {
-                  if (managedPlaylist) {
-                    handleTogglePlaylistActive(managedPlaylist.id, !managedPlaylist.active);
-                  }
-                }}
-                title={managedPlaylist?.active ? 'Click to pause this playlist' : 'Click to activate this playlist'}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-semibold cursor-pointer transition-colors ${
-                  managedPlaylist?.active 
-                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' 
-                    : 'bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-white'
-                }`}
-              >
-                <span className={`h-1.5 w-1.5 rounded-full ${managedPlaylist?.active ? 'bg-emerald-400' : 'bg-zinc-600'}`} />
-                {managedPlaylist?.active ? 'Active' : 'Paused'}
-              </button>
+            {/* All Studio Action Icon Buttons with Custom Tooltips */}
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <IconTip label={`Select all (${selectedItemIds.length}/${managedPlaylist?.items.length || 0})`}>
+                <div className="grid h-9 w-9 place-items-center rounded-xl border border-zinc-800 bg-zinc-950">
+                  <ThemedCheckbox
+                    checked={Boolean(managedPlaylist && managedPlaylist.items.length > 0 && selectedItemIds.length === managedPlaylist.items.length)}
+                    onChange={checked => {
+                      if (checked && managedPlaylist) {
+                        setSelectedItemIds(managedPlaylist.items.map(it => it.id));
+                      } else {
+                        setSelectedItemIds([]);
+                      }
+                    }}
+                    label="Select all playlist media"
+                  />
+                </div>
+              </IconTip>
 
-              {managedPlaylist?.id !== 'default-playlist' && (
+              {selectedItemIds.length > 0 && (
+                <IconTip label={`Delete ${selectedItemIds.length} selected`}>
+                  <button
+                    type="button"
+                    onClick={handleDeleteSelectedItems}
+                    aria-label="Delete selected clips"
+                    className="grid h-9 w-9 place-items-center rounded-xl border border-red-500/30 bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-black transition-colors cursor-pointer"
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </IconTip>
+              )}
+
+              <IconTip label="Add from media library">
                 <button
+                  type="button"
+                  onClick={() => setShowMediaSelector(true)}
+                  aria-label="Add from media library"
+                  className="grid h-9 w-9 place-items-center rounded-xl border border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-700 hover:text-white transition-colors cursor-pointer"
+                >
+                  <FolderOpen size={15} />
+                </button>
+              </IconTip>
+
+              <IconTip label={isUploading ? 'Uploading files…' : 'Upload photos or videos'}>
+                <button
+                  type="button"
+                  disabled={isUploading}
+                  onClick={() => filePickerRef.current?.click()}
+                  aria-label="Upload photos or videos"
+                  className="grid h-9 w-9 place-items-center rounded-xl bg-yellow-400 text-black hover:bg-yellow-300 disabled:opacity-50 transition-colors cursor-pointer"
+                >
+                  {isUploading ? <Loader2 size={15} className="animate-spin" /> : <Upload size={15} />}
+                </button>
+              </IconTip>
+
+              <IconTip label={managedPlaylist?.schedule_enabled ? 'Schedule active — click to edit' : 'Schedule play dates & hours'}>
+                <button
+                  type="button"
+                  onClick={() => setShowScheduleModal(true)}
+                  aria-label="Schedule play dates and hours"
+                  className={`relative grid h-9 w-9 place-items-center rounded-xl border transition-colors cursor-pointer ${
+                    managedPlaylist?.schedule_enabled
+                      ? 'border-yellow-500/40 bg-yellow-500/10 text-yellow-400'
+                      : 'border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-700 hover:text-white'
+                  }`}
+                >
+                  <Calendar size={15} />
+                  {managedPlaylist?.schedule_enabled && (
+                    <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-yellow-400" />
+                  )}
+                </button>
+              </IconTip>
+
+              <IconTip label="Default transition for all cuts">
+                <button
+                  type="button"
+                  onClick={() => setShowDefaultTransitionModal(true)}
+                  aria-label="Default transition for all cuts"
+                  className="grid h-9 w-9 place-items-center rounded-xl border border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-yellow-500/40 hover:text-yellow-400 transition-colors cursor-pointer"
+                >
+                  <Layers size={15} />
+                </button>
+              </IconTip>
+
+              <IconTip label={managedPlaylist?.active ? 'Playlist active — click to pause' : 'Playlist paused — click to activate'}>
+                <button
+                  type="button"
                   onClick={() => {
                     if (managedPlaylist) {
-                      setConfirmModal({
-                        isOpen: true,
-                        title: "Delete Playlist",
-                        message: `Are you sure you want to delete "${managedPlaylist.name}"? This action cannot be undone.`,
-                        onConfirm: () => {
-                          handleDeletePlaylist(managedPlaylist.id);
-                        }
-                      });
+                      handleTogglePlaylistActive(managedPlaylist.id, !managedPlaylist.active);
                     }
                   }}
-                  className="px-3 py-1.5 rounded-xl border border-red-900/30 bg-red-950/20 text-red-400 hover:bg-red-500 hover:text-black hover:border-red-500 text-[11px] font-semibold cursor-pointer transition-colors flex items-center gap-1.5"
-                  title="Delete entire playlist"
+                  aria-label={managedPlaylist?.active ? 'Pause playlist' : 'Activate playlist'}
+                  className={`grid h-9 w-9 place-items-center rounded-xl border cursor-pointer transition-colors ${
+                    managedPlaylist?.active 
+                      ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20' 
+                      : 'bg-zinc-950 border-zinc-800 text-zinc-500 hover:text-white'
+                  }`}
                 >
-                  <Trash2 size={12} />
-                  <span>Delete</span>
+                  <Power size={15} />
                 </button>
+              </IconTip>
+
+              {managedPlaylist?.id !== 'default-playlist' && (
+                <IconTip label="Delete this playlist" align="right">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (managedPlaylist) {
+                        setConfirmModal({
+                          isOpen: true,
+                          title: "Delete Playlist",
+                          message: `Are you sure you want to delete "${managedPlaylist.name}"? This action cannot be undone.`,
+                          onConfirm: () => {
+                            handleDeletePlaylist(managedPlaylist.id);
+                          }
+                        });
+                      }
+                    }}
+                    aria-label="Delete playlist"
+                    className="grid h-9 w-9 place-items-center rounded-xl border border-red-900/30 bg-red-950/20 text-red-400 hover:bg-red-500 hover:text-black hover:border-red-500 cursor-pointer transition-colors"
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </IconTip>
               )}
             </div>
           </div>
 
-          {/* Grid: Left Column (Schedule & Transition), Right Column (Media list & Upload) */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-            
-            {/* LEFT COLUMN: SCHEDULER & TRANSITION */}
-            <div className="lg:col-span-4 space-y-3">
-              <div className="rounded-2xl p-4 border border-zinc-900 bg-zinc-950/40">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Calendar size={15} className="text-yellow-400" />
-                    <span className="text-xs font-semibold text-white">Schedule (Optional)</span>
+          <input
+            ref={filePickerRef}
+            type="file"
+            multiple
+            accept="image/*,video/*,.jpg,.jpeg,.png,.webp,.gif,.svg,.avif,.bmp,.ico,.mp4,.m4v,.mov,.webm,.ogv,.ogg,.mkv,.avi,.wmv,.3gp,.3g2,.mpeg,.mpg,.ts"
+            className="hidden"
+            tabIndex={-1}
+            aria-hidden="true"
+            onChange={event => {
+              const files = Array.from(event.target.files ?? []);
+              event.target.value = '';
+              if (files.length) void processFiles(files);
+            }}
+          />
+
+          {errorMsg && (
+            <div className="flex gap-2.5 p-3 rounded-2xl bg-red-950/20 border border-red-900/30 text-red-400 text-xs font-semibold">
+              <AlertCircle size={15} className="shrink-0 mt-0.5" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
+          {/* Full-Width Video Mixing Timeline Track (Drag & Drop supported) */}
+          <div
+            onDragEnter={handleDragEnter}
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+            className={`rounded-2xl border p-3.5 space-y-3 transition-colors ${
+              isDraggingOver
+                ? 'border-yellow-500 bg-yellow-500/5'
+                : 'border-zinc-900 bg-zinc-950/40'
+            }`}
+          >
+            {/* Timeline Ruler Header */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-900/80 pb-2 text-[11px] text-zinc-500">
+              <div className="flex items-center gap-2">
+                <span className="h-2 w-2 rounded-full bg-yellow-400" />
+                <span className="font-semibold text-zinc-300">Timeline</span>
+                <span className="text-zinc-600">·</span>
+                <span>Default cut: <strong className="text-zinc-300">{shortTransitionLabel(managedPlaylist?.transition_style || 'fade-scale')}</strong></span>
+              </div>
+              <span>Drag clips to reorder · Click cut box for effect · Click time for hold duration</span>
+            </div>
+
+            <DndContext
+              sensors={sensors}
+              collisionDetection={closestCenter}
+              onDragEnd={handleDragEnd}
+            >
+              <SortableContext
+                items={managedPlaylist?.items || []}
+                strategy={rectSortingStrategy}
+              >
+                <div className="flex flex-wrap items-stretch gap-x-1.5 gap-y-4 pt-1">
+                  {(() => {
+                    let elapsed = 0;
+                    const items = managedPlaylist?.items || [];
+                    return items.map((item, idx) => {
+                      const startLabel = `${String(Math.floor(elapsed / 60)).padStart(2, '0')}:${String(elapsed % 60).padStart(2, '0')}`;
+                      if (item.type === 'image') elapsed += item.slide_duration || 8;
+                      const nextItem = items.length > 1 ? items[(idx + 1) % items.length] : null;
+                      const cutStyle = (nextItem?.transition_style || managedPlaylist?.transition_style || 'fade-scale') as TransitionStyle;
+                      const hasCustomCut = Boolean(nextItem?.transition_style);
+
+                      return (
+                        <React.Fragment key={item.id}>
+                          <div className="flex flex-col gap-1 shrink-0">
+                            <span className="px-1 font-mono text-[9px] text-zinc-500">{startLabel}</span>
+                            <SortablePlaylistMediaCard
+                              item={item}
+                              onDeleteItem={handleDeleteItem}
+                              onToggleActiveItem={handleToggleActiveItem}
+                              onEditDuration={target => setDurationEditor({
+                                itemId: target.id,
+                                name: target.name,
+                                seconds: target.slide_duration || 8,
+                              })}
+                              isSelected={selectedItemIds.includes(item.id)}
+                              onToggleSelect={handleToggleSelectItem}
+                              onEditImage={setEditingItem}
+                              isPlaying={playingState.itemId === item.id}
+                              progressPercent={playingState.progress}
+                            />
+                          </div>
+
+                          {nextItem && (
+                            <div className="flex flex-col justify-center pt-4 shrink-0">
+                              <IconTip label={`${idx === items.length - 1 ? 'Loop cut' : 'Cut effect'}: ${shortTransitionLabel(cutStyle)}`}>
+                                <button
+                                  type="button"
+                                  onClick={() => setCutEditor({
+                                    itemId: nextItem.id,
+                                    prevUrl: item.type === 'image' ? item.url : '',
+                                    nextUrl: nextItem.type === 'image' ? nextItem.url : '',
+                                    style: cutStyle,
+                                  })}
+                                  aria-label={`Set transition effect (${shortTransitionLabel(cutStyle)})`}
+                                  className="group/cut flex flex-col items-center justify-center gap-1 px-0.5 cursor-pointer"
+                                >
+                                  <div className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-colors ${
+                                    hasCustomCut
+                                      ? 'border-yellow-500/50 bg-yellow-500/15 text-yellow-400'
+                                      : 'border-zinc-800 bg-zinc-950 text-zinc-400 group-hover/cut:border-yellow-500/50 group-hover/cut:text-yellow-400'
+                                  }`}>
+                                    <Layers size={14} />
+                                  </div>
+                                  <span className="max-w-[58px] truncate rounded bg-zinc-950 px-1 py-0.5 text-[9px] font-medium text-zinc-400 group-hover/cut:text-yellow-300">
+                                    {shortTransitionLabel(cutStyle)}
+                                  </span>
+                                </button>
+                              </IconTip>
+                            </div>
+                          )}
+                        </React.Fragment>
+                      );
+                    });
+                  })()}
+
+                  {/* Add Placeholder Tile at End of Timeline */}
+                  <div className="flex flex-col gap-1 shrink-0">
+                    <span className="px-1 font-mono text-[9px] text-zinc-600">+ Add</span>
+                    <IconTip label="Click or drop files to add to timeline" align="right">
+                      <button
+                        type="button"
+                        onClick={() => filePickerRef.current?.click()}
+                        disabled={isUploading}
+                        aria-label="Add media to timeline"
+                        className="flex h-full min-h-[170px] w-40 shrink-0 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-zinc-800 bg-zinc-950/30 text-zinc-400 hover:border-yellow-500/50 hover:bg-yellow-500/5 hover:text-yellow-400 transition-colors cursor-pointer"
+                      >
+                        {isUploading ? (
+                          <Loader2 size={18} className="animate-spin text-yellow-400" />
+                        ) : (
+                          <span className="grid h-9 w-9 place-items-center rounded-xl border border-zinc-800 bg-zinc-900/70">
+                            <Plus size={16} />
+                          </span>
+                        )}
+                        <span className="text-[11px] font-semibold">Add Media</span>
+                        <span className="text-[9px] text-zinc-600">Drop or click</span>
+                      </button>
+                    </IconTip>
+                  </div>
+                </div>
+              </SortableContext>
+            </DndContext>
+          </div>
+
+          {/* Uploaded Media Selector Drawer Overlay Modal */}
+          {showMediaSelector && (
+            <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+              <div className="glass-panel w-full max-w-xl max-h-[80vh] flex flex-col p-6 rounded-3xl border border-zinc-900/80 shadow-2xl">
+                <div className="flex items-center justify-between border-b border-zinc-900 pb-3.5 mb-4 shrink-0">
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-[10px] text-zinc-500 font-bold uppercase tracking-wider">
+                      Asset Library
+                    </span>
+                    <h3 className="font-extrabold text-white text-sm uppercase tracking-wider">
+                      Attach Existing Media
+                    </h3>
                   </div>
                   
-                  {/* Toggle scheduler */}
-                  <label className="relative inline-flex items-center cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={managedPlaylist?.schedule_enabled || false}
-                      onChange={(e) => handleUpdateSchedule({ schedule_enabled: e.target.checked })}
-                      className="sr-only peer"
-                    />
-                    <div className="w-8 h-4.5 bg-zinc-950 border border-zinc-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:bg-yellow-500 after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-zinc-600 after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-yellow-500/10 peer-checked:border-yellow-500/30" />
-                  </label>
+                  <button
+                    onClick={() => setShowMediaSelector(false)}
+                    className="px-3.5 py-1.5 rounded-xl bg-zinc-950 border border-zinc-900 text-zinc-400 hover:text-white text-xs font-bold transition-all cursor-pointer"
+                  >
+                    Close
+                  </button>
                 </div>
 
-                {/* Scheduling Parameters */}
-                {managedPlaylist?.schedule_enabled ? (
-                  <div className="mt-4 space-y-3 border-t border-zinc-900 pt-3">
-                    <div className="space-y-2.5 rounded-xl bg-zinc-950/50 border border-zinc-900 p-3">
-                      <span className="text-[10px] text-zinc-400 font-semibold uppercase tracking-wider flex items-center gap-1.5">
-                        <Calendar size={11} className="text-zinc-500" />
-                        Play Dates
-                      </span>
-                      
-                      <div className="grid grid-cols-2 gap-2.5">
-                        <div className="flex flex-col gap-1">
-                          <label className="text-[10px] text-zinc-500">Start Date</label>
-                          <ThemedCalendar
-                            value={managedPlaylist?.schedule_start_date || ''}
-                            onChange={value => handleUpdateSchedule({ schedule_start_date: value })}
-                            label="Schedule start date"
-                          />
-                        </div>
-                        <div className="flex flex-col gap-1">
-                          <label className="text-[10px] text-zinc-500">End Date</label>
-                          <ThemedCalendar
-                            value={managedPlaylist?.schedule_end_date || ''}
-                            onChange={value => handleUpdateSchedule({ schedule_end_date: value })}
-                            label="Schedule end date"
-                          />
-                        </div>
-                      </div>
+                <div className="flex-1 overflow-y-auto space-y-2 pr-1.5 scrollbar-thin">
+                  {allUploadedMedia.length === 0 ? (
+                    <div className="py-12 text-center text-zinc-500 text-xs select-none">
+                      No files uploaded yet. Upload files first!
                     </div>
+                  ) : (
+                    allUploadedMedia.map((asset) => {
+                      const isAlreadyLinked = managedPlaylist?.items.some(it => it.id === asset.id);
+                      return (
+                        <div
+                          key={asset.id}
+                          className={`flex items-center gap-3 p-2.5 rounded-2xl border transition-all ${
+                            isAlreadyLinked 
+                              ? 'bg-zinc-950/50 border-zinc-900 opacity-40' 
+                              : 'bg-zinc-900/30 border-zinc-850/80 hover:border-yellow-500/20 hover:bg-zinc-900/50'
+                          }`}
+                        >
+                          <div className="relative w-12 h-12 bg-black rounded-lg overflow-hidden shrink-0 border border-zinc-950">
+                            {asset.type === 'video' ? (
+                              <video src={asset.url} className="w-full h-full object-cover" muted />
+                            ) : (
+                              <img src={asset.url} alt={asset.name} className="w-full h-full object-cover" />
+                            )}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-xs font-bold text-zinc-200 truncate">{asset.name}</p>
+                            <p className="text-[10px] text-zinc-500 uppercase tracking-widest mt-0.5">
+                              {asset.type} • {asset.size > 0 ? `${(asset.size / (1024 * 1024)).toFixed(2)} MB` : 'N/A'}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              onClick={() => handleSelectExistingAsset(asset)}
+                              disabled={isAlreadyLinked}
+                              className={`px-3 py-1.5 rounded-xl border text-[10px] font-extrabold uppercase tracking-widest cursor-pointer transition-colors ${
+                                isAlreadyLinked 
+                                  ? 'bg-zinc-950 border-zinc-950 text-zinc-650' 
+                                  : 'bg-yellow-500/10 border-yellow-500/30 text-yellow-500 hover:bg-yellow-500 hover:text-black'
+                              }`}
+                            >
+                              {isAlreadyLinked ? 'Added' : 'Select'}
+                            </button>
+                            
+                            <button
+                              onClick={() => handleDeleteAssetGlobally(asset.id)}
+                              className="p-1.5 rounded-xl bg-red-950/20 border border-red-900/30 text-red-500 hover:bg-red-500 hover:text-black hover:border-red-500 transition-all cursor-pointer"
+                              aria-label="Delete permanently from Library"
+                            >
+                              <Trash2 size={11} />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
-                    <div className="space-y-2.5 rounded-xl bg-zinc-950/50 border border-zinc-900 p-3">
-                      <span className="text-[10px] text-zinc-400 font-semibold uppercase tracking-wider flex items-center gap-1.5">
-                        <Clock size={11} className="text-zinc-500" />
-                        Play Hours
-                      </span>
-                      
-                      <div className="grid grid-cols-2 gap-2.5">
-                        <div className="flex flex-col gap-1">
-                          <label className="text-[10px] text-zinc-500">From Time</label>
-                          <ThemedTimePicker
-                            value={managedPlaylist?.schedule_start_time || ''}
-                            onChange={value => handleUpdateSchedule({ schedule_start_time: value })}
-                            label="Schedule start time"
-                          />
-                        </div>
-                        <div className="flex flex-col gap-1">
-                          <label className="text-[10px] text-zinc-500">To Time</label>
-                          <ThemedTimePicker
-                            value={managedPlaylist?.schedule_end_time || ''}
-                            onChange={value => handleUpdateSchedule({ schedule_end_time: value })}
-                            label="Schedule end time"
-                          />
-                        </div>
-                      </div>
+      {/* Schedule Modal */}
+      {showScheduleModal && managedPlaylist && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-md p-4"
+          onClick={() => setShowScheduleModal(false)}
+        >
+          <div
+            className="glass-panel w-full max-w-md rounded-3xl border border-zinc-800 p-5 shadow-2xl space-y-4"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-zinc-900 pb-3">
+              <div className="flex items-center gap-2">
+                <Calendar size={16} className="text-yellow-400" />
+                <h3 className="text-sm font-bold text-white">Schedule (Optional)</h3>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={managedPlaylist.schedule_enabled || false}
+                  onChange={(e) => handleUpdateSchedule({ schedule_enabled: e.target.checked })}
+                  className="sr-only peer"
+                />
+                <div className="w-8 h-4.5 bg-zinc-950 border border-zinc-800 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:bg-yellow-500 after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-zinc-600 after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-yellow-500/10 peer-checked:border-yellow-500/30" />
+              </label>
+            </div>
+
+            {managedPlaylist.schedule_enabled ? (
+              <div className="space-y-3">
+                <div className="space-y-2 rounded-xl bg-zinc-950/50 border border-zinc-900 p-3">
+                  <span className="text-[10px] text-zinc-400 font-semibold uppercase tracking-wider">Play Dates</span>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="flex flex-col gap-1">
+                      <label className="text-[10px] text-zinc-500">Start Date</label>
+                      <ThemedCalendar
+                        value={managedPlaylist.schedule_start_date || ''}
+                        onChange={value => handleUpdateSchedule({ schedule_start_date: value })}
+                        label="Schedule start date"
+                      />
                     </div>
-
-                    <div className="flex gap-2 p-2.5 bg-yellow-500/5 rounded-xl border border-yellow-500/10 text-[10.5px] text-zinc-400 leading-relaxed">
-                      <AlertCircle size={13} className="text-yellow-500 shrink-0 mt-0.5" />
-                      <p>Plays automatically on TV during these dates and hours.</p>
+                    <div className="flex flex-col gap-1">
+                      <label className="text-[10px] text-zinc-500">End Date</label>
+                      <ThemedCalendar
+                        value={managedPlaylist.schedule_end_date || ''}
+                        onChange={value => handleUpdateSchedule({ schedule_end_date: value })}
+                        label="Schedule end date"
+                      />
                     </div>
                   </div>
-                ) : (
-                  <p className="mt-2 text-[11px] text-zinc-500">
-                    Off — plays anytime as default. Turn on to set dates & hours.
-                  </p>
-                )}
+                </div>
+
+                <div className="space-y-2 rounded-xl bg-zinc-950/50 border border-zinc-900 p-3">
+                  <span className="text-[10px] text-zinc-400 font-semibold uppercase tracking-wider">Play Hours</span>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="flex flex-col gap-1">
+                      <label className="text-[10px] text-zinc-500">From Time</label>
+                      <ThemedTimePicker
+                        value={managedPlaylist.schedule_start_time || ''}
+                        onChange={value => handleUpdateSchedule({ schedule_start_time: value })}
+                        label="Schedule start time"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label className="text-[10px] text-zinc-500">To Time</label>
+                      <ThemedTimePicker
+                        value={managedPlaylist.schedule_end_time || ''}
+                        onChange={value => handleUpdateSchedule({ schedule_end_time: value })}
+                        label="Schedule end time"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs text-zinc-400 py-2">
+                Off — plays anytime as default. Toggle on above to set active dates and hours.
+              </p>
+            )}
+
+            <div className="flex justify-end border-t border-zinc-900 pt-3">
+              <button
+                type="button"
+                onClick={() => setShowScheduleModal(false)}
+                className="px-4 py-2 rounded-xl bg-yellow-400 text-xs font-bold text-black hover:bg-yellow-300 cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Default Transition Modal */}
+      {showDefaultTransitionModal && managedPlaylist && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-md p-4"
+          onClick={() => setShowDefaultTransitionModal(false)}
+        >
+          <div
+            className="glass-panel w-full max-w-md rounded-3xl border border-zinc-800 p-5 shadow-2xl space-y-4"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-zinc-900 pb-3">
+              <div className="flex items-center gap-2">
+                <Layers size={16} className="text-yellow-400" />
+                <h3 className="text-sm font-bold text-white">Default Slide Animation</h3>
+              </div>
+              <span className="text-[11px] text-zinc-500">Hover to preview</span>
+            </div>
+
+            <TransitionEffectPicker
+              value={managedPlaylist.transition_style || 'fade-scale'}
+              playlistImageUrls={managedPlaylist.items
+                .filter(item => item.type === 'image' && item.url)
+                .map(item => item.url)}
+              onChange={style => handleApplyAllTransitions(style)}
+            />
+
+            <div className="flex justify-end border-t border-zinc-900 pt-3">
+              <button
+                type="button"
+                onClick={() => setShowDefaultTransitionModal(false)}
+                className="px-4 py-2 rounded-xl bg-yellow-400 text-xs font-bold text-black hover:bg-yellow-300 cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Cut Transition Effect Modal */}
+      {cutEditor && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-md p-4"
+          onClick={() => setCutEditor(null)}
+        >
+          <div
+            className="glass-panel w-full max-w-md rounded-3xl border border-zinc-800 p-5 shadow-2xl space-y-4"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-zinc-900 pb-3">
+              <div className="flex items-center gap-2">
+                <Layers size={16} className="text-yellow-400" />
+                <h3 className="text-sm font-bold text-white">Cut Transition Effect</h3>
+              </div>
+              <span className="text-[11px] text-zinc-500">Hover to preview</span>
+            </div>
+
+            <TransitionEffectPicker
+              value={cutEditor.style}
+              playlistImageUrls={[cutEditor.prevUrl, cutEditor.nextUrl].filter(Boolean)}
+              onChange={style => setCutEditor(prev => (prev ? { ...prev, style } : null))}
+            />
+
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-zinc-900 pt-3">
+              <button
+                type="button"
+                onClick={() => setCutEditor(null)}
+                className="px-3.5 py-2 rounded-xl border border-zinc-800 bg-zinc-950 text-xs font-medium text-zinc-400 hover:text-white cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  handleApplyAllTransitions(cutEditor.style);
+                  setCutEditor(null);
+                }}
+                className="px-3.5 py-2 rounded-xl border border-yellow-500/40 bg-yellow-500/10 text-xs font-semibold text-yellow-400 hover:bg-yellow-500 hover:text-black cursor-pointer transition-colors"
+              >
+                Apply to All Cuts
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  handleApplyCutTransition(cutEditor.itemId, cutEditor.style);
+                  setCutEditor(null);
+                }}
+                className="px-4 py-2 rounded-xl bg-yellow-400 text-xs font-bold text-black hover:bg-yellow-300 cursor-pointer transition-colors"
+              >
+                Apply to This Cut
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Slide Hold Duration Modal */}
+      {durationEditor && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-md p-4"
+          onClick={() => setDurationEditor(null)}
+        >
+          <div
+            className="glass-panel w-full max-w-sm rounded-3xl border border-zinc-800 p-5 shadow-2xl space-y-4"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="border-b border-zinc-900 pb-3">
+              <h3 className="flex items-center gap-2 text-sm font-bold text-white">
+                <Clock size={16} className="text-yellow-400" />
+                Slide Hold Duration
+              </h3>
+              <p className="mt-0.5 truncate text-[11px] text-zinc-500">{durationEditor.name}</p>
+            </div>
+
+            <div className="space-y-3">
+              <div className="flex flex-wrap gap-1.5">
+                {[5, 10, 15, 20, 30, 45, 60, 120].map(sec => (
+                  <button
+                    key={sec}
+                    type="button"
+                    onClick={() => setDurationEditor(prev => (prev ? { ...prev, seconds: sec } : null))}
+                    className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold cursor-pointer transition-colors ${
+                      durationEditor.seconds === sec
+                        ? 'border-yellow-500 bg-yellow-400 text-black'
+                        : 'border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-700'
+                    }`}
+                  >
+                    {formatDurationBadge(sec)}
+                  </button>
+                ))}
               </div>
 
-              {/* Themed Transition Selection Card */}
-              <div className="rounded-2xl p-4 border border-zinc-900 bg-zinc-950/40 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Layers size={15} className="text-yellow-400" />
-                    <span className="text-xs font-semibold text-white">Slide Animation</span>
-                  </div>
-                  <span className="text-[10px] text-zinc-500">Hover to preview</span>
-                </div>
-
-                <TransitionEffectPicker
-                  value={managedPlaylist?.transition_style || 'fade-scale'}
-                  playlistImageUrls={(managedPlaylist?.items || [])
-                    .filter(item => item.type === 'image' && item.url)
-                    .map(item => item.url)}
-                  onChange={style => handleUpdateSchedule({ transition_style: style })}
+              <div className="flex items-center gap-2">
+                <label className="text-xs text-zinc-400 shrink-0">Custom (seconds):</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={3600}
+                  value={durationEditor.seconds}
+                  onChange={e => {
+                    const val = Math.max(1, Math.min(3600, Number(e.target.value) || 1));
+                    setDurationEditor(prev => (prev ? { ...prev, seconds: val } : null));
+                  }}
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs font-mono text-white outline-none focus:border-yellow-500/50"
                 />
               </div>
             </div>
 
-            {/* RIGHT COLUMN: MEDIA PLAYLIST ITEMS & UPLOAD (takes 8 columns) */}
-            <div className="lg:col-span-8 space-y-3">
-              
-              {/* Media add box & Select All toolbar */}
-              <div className="flex flex-wrap items-center justify-between gap-3 bg-zinc-950/40 px-3.5 py-2.5 rounded-2xl border border-zinc-900">
-                <div className="flex items-center gap-3">
-                  <label className="flex items-center gap-2 cursor-pointer select-none">
-                    <ThemedCheckbox
-                      checked={Boolean(managedPlaylist && managedPlaylist.items.length > 0 && selectedItemIds.length === managedPlaylist.items.length)}
-                      onChange={checked => {
-                        if (checked && managedPlaylist) {
-                          setSelectedItemIds(managedPlaylist.items.map(it => it.id));
-                        } else {
-                          setSelectedItemIds([]);
-                        }
-                      }}
-                      label="Select all playlist media"
-                    />
-                    <span className="text-[11px] text-zinc-400 font-medium">
-                      Select All ({selectedItemIds.length}/{managedPlaylist?.items.length || 0})
-                    </span>
-                  </label>
-
-                  {selectedItemIds.length > 0 && (
-                    <button
-                      onClick={handleDeleteSelectedItems}
-                      className="flex items-center gap-1 px-2.5 py-1 bg-red-500/10 hover:bg-red-500 border border-red-500/20 hover:text-black text-red-400 text-[11px] font-semibold rounded-lg transition-colors cursor-pointer"
-                    >
-                      <Trash2 size={11} />
-                      <span>Delete ({selectedItemIds.length})</span>
-                    </button>
-                  )}
-                </div>
-                
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => setShowMediaSelector(true)}
-                    className="flex items-center gap-1 px-3 py-1.5 bg-zinc-950 hover:bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white text-xs font-medium rounded-xl transition-colors cursor-pointer"
-                  >
-                    <Plus size={13} />
-                    <span>From Library</span>
-                  </button>
-
-                  <ThemedFileButton
-                    onFiles={files => void processFiles(files)}
-                    accept="image/*,video/*,.jpg,.jpeg,.png,.webp,.gif,.svg,.avif,.bmp,.ico,.mp4,.m4v,.mov,.webm,.ogv,.ogg,.mkv,.avi,.wmv,.3gp,.3g2,.mpeg,.mpg,.ts"
-                    multiple
-                    label="Upload"
-                    disabled={isUploading}
-                    variant="primary"
-                  />
-                </div>
-              </div>
-
-              {/* Compact Drag Drop Upload Bar */}
-              <div
-                onDragEnter={handleDragEnter}
-                onDragOver={handleDragOver}
-                onDragLeave={handleDragLeave}
-                onDrop={handleDrop}
-                role="button"
-                tabIndex={0}
-                aria-label="Upload new media files"
-                onKeyDown={event => {
-                  if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault();
-                    filePickerRef.current?.click();
-                  }
-                }}
-                className={`group border border-dashed rounded-2xl px-4 py-3 transition-colors flex items-center justify-between gap-3 cursor-pointer select-none ${
-                  isDraggingOver 
-                    ? 'border-yellow-500 bg-yellow-500/5' 
-                    : 'border-zinc-800/80 hover:border-zinc-700 bg-zinc-950/20 hover:bg-zinc-950/40'
-                }`}
-                onClick={() => filePickerRef.current?.click()}
+            <div className="flex items-center justify-end gap-2 border-t border-zinc-900 pt-3">
+              <button
+                type="button"
+                onClick={() => setDurationEditor(null)}
+                className="px-3.5 py-2 rounded-xl border border-zinc-800 bg-zinc-950 text-xs font-medium text-zinc-400 hover:text-white cursor-pointer"
               >
-                {isUploading ? (
-                  <div className="flex items-center gap-2.5 text-xs text-zinc-300">
-                    <Loader2 className="w-4 h-4 text-yellow-400 animate-spin" />
-                    <span>Processing file uploads...</span>
-                  </div>
-                ) : (
-                  <>
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-zinc-900 text-zinc-400 group-hover:text-yellow-400 transition-colors">
-                        <Plus size={14} />
-                      </span>
-                      <span className="truncate text-xs font-medium text-zinc-300">Drop photos or videos here to add to this playlist</span>
-                    </div>
-                    <span className="hidden sm:inline shrink-0 text-[10px] text-zinc-500">JPG, PNG, WEBP, MP4</span>
-                  </>
-                )}
-              </div>
-              <input
-                ref={filePickerRef}
-                type="file"
-                multiple
-                accept="image/*,video/*,.jpg,.jpeg,.png,.webp,.gif,.svg,.avif,.bmp,.ico,.mp4,.m4v,.mov,.webm,.ogv,.ogg,.mkv,.avi,.wmv,.3gp,.3g2,.mpeg,.mpg,.ts"
-                className="hidden"
-                tabIndex={-1}
-                aria-hidden="true"
-                onChange={event => {
-                  const files = Array.from(event.target.files ?? []);
-                  event.target.value = '';
-                  if (files.length) void processFiles(files);
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  handleUpdateItemDetails(durationEditor.itemId, durationEditor.name, durationEditor.seconds);
+                  setDurationEditor(null);
                 }}
-              />
-
-              {errorMsg && (
-                <div className="flex gap-2.5 p-3 rounded-2xl bg-red-950/20 border border-red-900/30 text-red-500 text-xs font-semibold">
-                  <AlertCircle size={15} className="shrink-0 mt-0.5" />
-                  <span>{errorMsg}</span>
-                </div>
-              )}
-
-              {/* Uploaded Media Selector Drawer Overlay Modal */}
-              {showMediaSelector && (
-                <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                  <div className="glass-panel w-full max-w-xl max-h-[80vh] flex flex-col p-6 rounded-3xl border border-zinc-900/80 shadow-2xl">
-                    <div className="flex items-center justify-between border-b border-zinc-900 pb-3.5 mb-4 shrink-0">
-                      <div className="flex flex-col gap-0.5">
-                        <span className="text-[10px] text-zinc-500 font-bold uppercase tracking-wider">
-                          Asset Library
-                        </span>
-                        <h3 className="font-extrabold text-white text-sm uppercase tracking-wider">
-                          Attach Existing Media
-                        </h3>
-                      </div>
-                      
-                      <button
-                        onClick={() => setShowMediaSelector(false)}
-                        className="px-3.5 py-1.5 rounded-xl bg-zinc-950 border border-zinc-900 text-zinc-400 hover:text-white text-xs font-bold transition-all cursor-pointer"
-                      >
-                        Close
-                      </button>
-                    </div>
-
-                    <div className="flex-1 overflow-y-auto space-y-2 pr-1.5 scrollbar-thin">
-                      {allUploadedMedia.length === 0 ? (
-                        <div className="py-12 text-center text-zinc-500 text-xs select-none">
-                          No files uploaded yet. Drag files above to upload them first!
-                        </div>
-                      ) : (
-                        allUploadedMedia.map((asset) => {
-                          const isAlreadyLinked = managedPlaylist?.items.some(it => it.id === asset.id);
-                          return (
-                            <div
-                              key={asset.id}
-                              className={`flex items-center gap-3 p-2.5 rounded-2xl border transition-all ${
-                                isAlreadyLinked 
-                                  ? 'bg-zinc-950/50 border-zinc-900 opacity-40' 
-                                  : 'bg-zinc-900/30 border-zinc-850/80 hover:border-yellow-500/20 hover:bg-zinc-900/50'
-                              }`}
-                            >
-                              <div className="relative w-12 h-12 bg-black rounded-lg overflow-hidden shrink-0 border border-zinc-950">
-                                {asset.type === 'video' ? (
-                                  <video src={asset.url} className="w-full h-full object-cover" muted />
-                                ) : (
-                                  <img src={asset.url} alt={asset.name} className="w-full h-full object-cover" />
-                                )}
-                              </div>
-                              <div className="flex-1 min-w-0">
-                                <p className="text-xs font-bold text-zinc-200 truncate">{asset.name}</p>
-                                <p className="text-[10px] text-zinc-500 uppercase tracking-widest mt-0.5">
-                                  {asset.type} • {asset.size > 0 ? `${(asset.size / (1024 * 1024)).toFixed(2)} MB` : 'N/A'}
-                                </p>
-                              </div>
-                              <div className="flex items-center gap-1.5 shrink-0">
-                                <button
-                                  onClick={() => handleSelectExistingAsset(asset)}
-                                  disabled={isAlreadyLinked}
-                                  className={`px-3 py-1.5 rounded-xl border text-[10px] font-extrabold uppercase tracking-widest cursor-pointer transition-colors ${
-                                    isAlreadyLinked 
-                                      ? 'bg-zinc-950 border-zinc-950 text-zinc-650' 
-                                      : 'bg-yellow-500/10 border-yellow-500/30 text-yellow-500 hover:bg-yellow-500 hover:text-black'
-                                  }`}
-                                >
-                                  {isAlreadyLinked ? 'Added' : 'Select'}
-                                </button>
-                                
-                                <button
-                                  onClick={() => handleDeleteAssetGlobally(asset.id)}
-                                  className="p-1.5 rounded-xl bg-red-950/20 border border-red-900/30 text-red-500 hover:bg-red-500 hover:text-black hover:border-red-500 transition-all cursor-pointer"
-                                  title="Delete permanently from Library"
-                                >
-                                  <Trash2 size={11} />
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })
-                      )}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Playlist items queue list with DND sorting */}
-              {managedPlaylist && managedPlaylist.items.length === 0 ? (
-                <div className="py-12 border border-zinc-900 rounded-3xl text-center text-zinc-600 text-xs select-none">
-                  Playlist is empty. Add or upload files above to start queuing content!
-                </div>
-              ) : (
-                <DndContext
-                  sensors={sensors}
-                  collisionDetection={closestCenter}
-                  onDragEnd={handleDragEnd}
-                >
-                  <SortableContext
-                    items={managedPlaylist?.items || []}
-                    strategy={verticalListSortingStrategy}
-                  >
-                    <div className="flex flex-col gap-2.5">
-                      {managedPlaylist?.items.map((item) => (
-                        <SortablePlaylistMediaCard
-                          key={item.id}
-                          item={item}
-                          onDeleteItem={handleDeleteItem}
-                          onToggleActiveItem={handleToggleActiveItem}
-                          onUpdateItemDetails={handleUpdateItemDetails}
-                          isSelected={selectedItemIds.includes(item.id)}
-                          onToggleSelect={handleToggleSelectItem}
-                          onEditImage={setEditingItem}
-                          isPlaying={playingState.itemId === item.id}
-                          progressPercent={playingState.progress}
-                        />
-                      ))}
-                    </div>
-                  </SortableContext>
-                </DndContext>
-              )}
-
+                className="px-4 py-2 rounded-xl bg-yellow-400 text-xs font-bold text-black hover:bg-yellow-300 cursor-pointer transition-colors"
+              >
+                Save Duration
+              </button>
             </div>
           </div>
         </div>

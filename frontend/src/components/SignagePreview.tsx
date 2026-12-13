@@ -541,6 +541,7 @@ export default function SignagePreview({
 
   const getItemTransitionStyle = (index: number): React.CSSProperties => {
     const role = index === displayIndex ? 'active' : index === prevIndex ? 'prev' : 'idle';
+    const cutTransition = activeMedia[displayIndex]?.transition_style || transitionStyle;
     return {
       width: '100%',
       height: '100%',
@@ -548,7 +549,7 @@ export default function SignagePreview({
       alignItems: 'center',
       justifyContent: 'center',
       userSelect: 'none',
-      ...getSlideTransitionStyle(transitionStyle, role, transitioning, 500),
+      ...getSlideTransitionStyle(cutTransition, role, transitioning, 500),
     };
   };
 

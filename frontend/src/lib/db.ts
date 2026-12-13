@@ -21,6 +21,7 @@ export interface MediaItem {
   overlay_text?: string;
   overlay_text_color?: string;
   overlay_text_position?: 'top' | 'middle' | 'bottom';
+  transition_style?: TransitionStyle;
 }
 
 export interface Playlist {

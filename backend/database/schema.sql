@@ -82,6 +82,7 @@ CREATE TABLE IF NOT EXISTS playlist_items (
     overlay_text VARCHAR(500) NULL,
     overlay_text_color VARCHAR(32) NULL,
     overlay_text_position ENUM('top','middle','bottom') NULL,
+    transition_style VARCHAR(40) NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
     KEY idx_item_playlist (playlist_id, position),

@@ -122,6 +122,7 @@ function relPlaylistItem(array $row): array
     if ($row['overlay_text'] !== null) $item['overlay_text'] = $row['overlay_text'];
     if ($row['overlay_text_color'] !== null) $item['overlay_text_color'] = $row['overlay_text_color'];
     if ($row['overlay_text_position'] !== null) $item['overlay_text_position'] = $row['overlay_text_position'];
+    if (($row['transition_style'] ?? null) !== null) $item['transition_style'] = $row['transition_style'];
     return $item;
 }
 
@@ -347,8 +348,8 @@ function relSavePlaylists(array $playlists): array
             (public_id, name, active, is_online, schedule_enabled, schedule_start_date, schedule_end_date, schedule_start_time, schedule_end_time, transition_style, position)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
         $itemStmt = $pdo->prepare('INSERT INTO playlist_items
-            (playlist_id, media_id, public_id, type, url, name, size_bytes, position, active, slide_duration, scale_mode, brightness, contrast, grayscale, blur, rotation, overlay_text, overlay_text_color, overlay_text_position)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+            (playlist_id, media_id, public_id, type, url, name, size_bytes, position, active, slide_duration, scale_mode, brightness, contrast, grayscale, blur, rotation, overlay_text, overlay_text_color, overlay_text_position, transition_style)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
         $transitions = [
             'fade-scale', 'fade', 'slide-left', 'slide-right', 'slide-up', 'slide-down',
             'zoom', 'zoom-out', 'ken-burns', 'rotate', 'flip-x', 'flip-y',
@@ -395,6 +396,7 @@ function relSavePlaylists(array $playlists): array
                     $item['overlay_text'] ?? null,
                     $item['overlay_text_color'] ?? null,
                     $item['overlay_text_position'] ?? null,
+                    in_array($item['transition_style'] ?? '', $transitions, true) ? $item['transition_style'] : null,
                 ]);
             }
         }
