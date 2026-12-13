@@ -36,13 +36,19 @@ await writeFile(
 
 // Bundle the private backend inside dist so a plain git deploy of dist/
 // carries everything the API needs. The .env file is copied as-is from
-// backend/.env (it is tracked in git per project setup) and storage/
-// stays empty in git; the server creates upload files at runtime.
+// backend/.env (it is tracked in git per project setup). Uploaded media
+// in backend/storage/ is copied too, otherwise the live DB records point
+// to files that do not exist on the server (404 on action=file).
 const repoRoot = path.resolve(root, "..");
 await cp(path.join(repoRoot, "backend/src"), path.join(backendDir, "src"), { recursive: true });
 await cp(path.join(repoRoot, "backend/database"), path.join(backendDir, "database"), { recursive: true });
 await mkdir(path.join(backendDir, "storage"), { recursive: true });
-await writeFile(path.join(backendDir, "storage/.gitkeep"), "");
+try {
+  await cp(path.join(repoRoot, "backend/storage"), path.join(backendDir, "storage"), { recursive: true });
+} catch {
+  // No local uploads yet: keep an empty storage dir with a placeholder.
+  await writeFile(path.join(backendDir, "storage/.gitkeep"), "");
+}
 try {
   const envContent = await readFile(path.join(repoRoot, "backend/.env"), "utf8");
   await writeFile(path.join(backendDir, ".env"), envContent);

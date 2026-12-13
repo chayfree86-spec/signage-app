@@ -46,5 +46,8 @@ credentials*.json
 # tv app build output and local signing key
 
 /backend/storage/
+# Deployed copy of uploaded media inside dist (git auto-deploy target).
+!dist/signage-backend/storage/
+!dist/signage-backend/storage/**
 
 .vite/
