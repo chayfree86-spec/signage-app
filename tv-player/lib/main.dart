@@ -30,24 +30,55 @@ class SignageApp extends StatefulWidget {
 }
 
 class _SignageAppState extends State<SignageApp> {
+  static const _volumeChannel = MethodChannel('signage/player_volume');
   late final PlayerModel _model;
+  Timer? _volumeIndicatorTimer;
+  int? _remoteVolume;
+  int? _remoteVolumeRevision;
+  bool _showVolume = false;
+  int get _volume {
+    final published = _model.publishedVolume;
+    if (_remoteVolume != null &&
+        (published == null ||
+            _remoteVolumeRevision == _model.program?.revision)) {
+      return _remoteVolume!;
+    }
+    return published ?? 100;
+  }
 
   @override
   void initState() {
     super.initState();
     _model = PlayerModel(widget.repository);
     unawaited(_model.start());
+    _volumeChannel.setMethodCallHandler(_handleVolume);
   }
 
   @override
   void dispose() {
+    _volumeChannel.setMethodCallHandler(null);
+    _volumeIndicatorTimer?.cancel();
     _model.dispose();
     super.dispose();
+  }
+
+  Future<void> _handleVolume(MethodCall call) async {
+    if (call.method != 'adjust' || call.arguments is! int) return;
+    setState(() {
+      _remoteVolume = (_volume + (call.arguments as int)).clamp(0, 100);
+      _remoteVolumeRevision = _model.program?.revision;
+      _showVolume = true;
+    });
+    _volumeIndicatorTimer?.cancel();
+    _volumeIndicatorTimer = Timer(const Duration(seconds: 2), () {
+      setState(() => _showVolume = false);
+    });
   }
 
   Widget _pane(Pane pane) => PlaybackPane(
     key: ValueKey(pane.region),
     pane: pane,
+    volume: _volume,
     onSample: (sample) => _model.updateTrack(pane.region, sample),
     onStreamUnavailable: _model.streamUnavailable,
   );
@@ -105,7 +136,18 @@ class _SignageAppState extends State<SignageApp> {
     theme: ThemeData.dark(),
     home: Scaffold(
       backgroundColor: Colors.black,
-      body: ListenableBuilder(listenable: _model, builder: (_, _) => _render()),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          ListenableBuilder(listenable: _model, builder: (_, _) => _render()),
+          if (_showVolume)
+            Positioned(
+              right: 16,
+              bottom: 16,
+              child: Chip(label: Text('Player volume $_volume%')),
+            ),
+        ],
+      ),
     ),
   );
 }

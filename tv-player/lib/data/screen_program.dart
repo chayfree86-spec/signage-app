@@ -83,6 +83,10 @@ class PublishedScreen {
 
   Json get _config => object(layout['config']);
   Json get fallback => object(_config['fallback']);
+  int? get playerVolume {
+    final volume = _config['playerVolume'];
+    return volume is int && volume >= 0 && volume <= 100 ? volume : null;
+  }
 
   ScreenProgram resolve(DateTime now) {
     final slots = objects(_config['slots']);

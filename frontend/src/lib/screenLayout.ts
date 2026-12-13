@@ -23,6 +23,7 @@ export type LayoutConfig = {
   override: ScreenLayout | null;
   slots: LayoutSlot[];
   fallback: FallbackImage | null;
+  playerVolume?: number | null;
 };
 
 export const EMPTY_LAYOUT_CONFIG: LayoutConfig = {

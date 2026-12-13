@@ -23,6 +23,7 @@ class PlayerModel extends ChangeNotifier {
   File? fallback;
   bool online = false;
   ScreenProgram? program;
+  int? get publishedVolume => _published?.playerVolume;
 
   Future<void> start() async {
     fallback = await _repository.cachedFallback().catchError(

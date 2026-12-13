@@ -52,6 +52,8 @@ function validLayoutConfig(mixed $config): bool
 {
     if (!is_array($config) || !isset($config['slots']) || !is_array($config['slots'])
         || !array_is_list($config['slots']) || count($config['slots']) > 100) return false;
+    $volume = $config['playerVolume'] ?? null;
+    if ($volume !== null && (!is_int($volume) || $volume < 0 || $volume > 100)) return false;
     foreach (['defaultLayout', 'override'] as $key) {
         if (!array_key_exists($key, $config) || ($config[$key] !== null && !validLayout($config[$key]))) return false;
     }

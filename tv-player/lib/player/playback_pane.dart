@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
+import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
 import '../data/screen_program.dart';
@@ -11,10 +13,12 @@ class PlaybackPane extends StatefulWidget {
   const PlaybackPane({
     super.key,
     required this.pane,
+    required this.volume,
     required this.onSample,
     required this.onStreamUnavailable,
   });
   final Pane pane;
+  final int volume;
   final ValueChanged<Json?> onSample;
   final VoidCallback onStreamUnavailable;
 
@@ -38,6 +42,7 @@ class _PlaybackPaneState extends State<PlaybackPane> {
   bool _imageReady = false;
   bool _statusPending = false;
   bool _unavailable = false;
+  bool _youtubeHasPlayed = false;
   String _youtubeState = 'loading';
   Track? get _track => widget.pane.tracks.elementAtOrNull(_index);
 
@@ -64,6 +69,8 @@ class _PlaybackPaneState extends State<PlaybackPane> {
     } else if (oldWidget.pane.paused != widget.pane.paused ||
         oldWidget.pane.muted != widget.pane.muted) {
       unawaited(_applySettings());
+    } else if (oldWidget.volume != widget.volume) {
+      unawaited(_applyVolume());
     }
   }
 
@@ -82,6 +89,7 @@ class _PlaybackPaneState extends State<PlaybackPane> {
     _ended = false;
     _unavailable = false;
     _imageReady = false;
+    _youtubeHasPlayed = false;
     _youtubeState = 'loading';
     _loadingClock
       ..reset()
@@ -100,14 +108,13 @@ class _PlaybackPaneState extends State<PlaybackPane> {
     if (previousVideo != null) unawaited(previousVideo.dispose());
 
     if (track?.kind == TrackKind.youtube) {
+      final youtubeTrack = track!;
       if (_youtube != null) {
-        unawaited(_startYoutube(track!, generation));
+        unawaited(_startYoutube(youtubeTrack, generation));
         return;
       }
-      final player = YoutubePlayerController.fromVideoId(
-        videoId: track!.source,
-        autoPlay: !widget.pane.paused,
-        params: YoutubePlayerParams(
+      final player = YoutubePlayerController(
+        params: const YoutubePlayerParams(
           mute: true,
           showFullscreenButton: false,
           enableCaption: false,
@@ -119,6 +126,9 @@ class _PlaybackPaneState extends State<PlaybackPane> {
         if (event.hasError) {
           debugPrint('Signage YouTube ${_track?.source}: ${event.error.name}');
           _move(failure: true);
+          return;
+        }
+        if (event.playerState == PlayerState.ended && !_youtubeHasPlayed) {
           return;
         }
         final nextState = switch (event.playerState) {
@@ -137,14 +147,16 @@ class _PlaybackPaneState extends State<PlaybackPane> {
             _loadingClock.stop();
           }
           if (nextState == 'playing') {
+            _youtubeHasPlayed = true;
             _failures = 0;
-            if (!widget.pane.muted) unawaited(player.unMute());
+            unawaited(_applyVolume());
           }
         }
         if (event.playerState == PlayerState.ended && !widget.pane.paused) {
           _move();
         }
       });
+      unawaited(_initializeYoutube(player, youtubeTrack, generation));
       return;
     }
 
@@ -167,12 +179,29 @@ class _PlaybackPaneState extends State<PlaybackPane> {
     }
   }
 
+  Future<void> _initializeYoutube(
+    YoutubePlayerController player,
+    Track track,
+    int generation,
+  ) async {
+    try {
+      await player.webViewController.setBackgroundColor(Colors.black);
+      if (!mounted || _youtube != player) return;
+      await player.initWithParams(params: player.params);
+      if (!mounted || generation != _generation) return;
+      await _startYoutube(track, generation);
+    } catch (_) {
+      if (mounted && _youtube == player) _move(failure: true);
+    }
+  }
+
   Future<void> _startYoutube(Track track, int generation) async {
     final player = _youtube!;
     try {
       await player.mute();
       if (!mounted || generation != _generation) return;
-      player.update(error: YoutubeError.none);
+      // Controller updates can otherwise repeat the previous track's end event.
+      player.update(playerState: PlayerState.unknown, error: YoutubeError.none);
       if (widget.pane.paused) {
         await player.cueVideoById(videoId: track.source);
       } else {
@@ -207,12 +236,12 @@ class _PlaybackPaneState extends State<PlaybackPane> {
     final video = _video;
     final youtube = _youtube;
     try {
+      await _applyVolume();
       if (video?.value.isInitialized == true) {
-        await video!.setVolume(widget.pane.muted ? 0 : 1);
         if (widget.pane.paused) {
-          await video.pause();
+          await video!.pause();
         } else if (!_ended) {
-          await video.play();
+          await video!.play();
         }
       }
       if (youtube != null) {
@@ -221,15 +250,36 @@ class _PlaybackPaneState extends State<PlaybackPane> {
         } else if (_youtubeState == 'loading') {
           _loadingClock.start();
         }
-        if (widget.pane.muted || _youtubeState != 'playing') {
-          await youtube.mute();
-        } else {
-          await youtube.unMute();
-        }
         if (widget.pane.paused) {
           await youtube.pauseVideo();
         } else if (!_ended) {
           await youtube.playVideo();
+        }
+      }
+    } catch (_) {
+      // The controller can be disposed when a published source changes.
+    }
+  }
+
+  Future<void> _applyVolume() async {
+    final generation = _generation;
+    final video = _video;
+    final youtube = _youtube;
+    try {
+      if (video?.value.isInitialized == true) {
+        await video!.setVolume(widget.pane.muted ? 0 : widget.volume / 100);
+      }
+      if (youtube == null) return;
+      if (widget.pane.muted || widget.volume == 0 || _youtubeState != 'playing') {
+        await youtube.mute();
+      } else {
+        await youtube.setVolume(widget.volume);
+        if (mounted &&
+            generation == _generation &&
+            !widget.pane.muted &&
+            widget.volume > 0 &&
+            _youtubeState == 'playing') {
+          await youtube.unMute();
         }
       }
     } catch (_) {
@@ -379,12 +429,16 @@ class _PlaybackPaneState extends State<PlaybackPane> {
     final youtube = _youtube;
     if (youtube != null) {
       return Center(
-        child: YoutubePlayer(
-          key: ObjectKey(youtube),
-          controller: youtube,
+        child: AspectRatio(
           aspectRatio: 16 / 9,
-          autoFullScreen: false,
-          enableFullScreenOnVerticalDrag: false,
+          child: WebViewWidget.fromPlatformCreationParams(
+            key: ObjectKey(youtube),
+            // Keep video compositing in the native Android view hierarchy.
+            params: AndroidWebViewWidgetCreationParams(
+              controller: youtube.webViewController.platform,
+              displayWithHybridComposition: true,
+            ),
+          ),
         ),
       );
     }

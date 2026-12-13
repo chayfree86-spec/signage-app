@@ -219,6 +219,7 @@ function relLayoutConfig(): array
 
     if (relTableExists('screen_layout_meta')) {
         $meta = $pdo->query('SELECT * FROM screen_layout_meta ORDER BY id ASC LIMIT 1')->fetch(PDO::FETCH_ASSOC);
+        $config['playerVolume'] = isset($meta['player_volume']) ? (int) $meta['player_volume'] : null;
         if ($meta && $meta['fallback_path'] !== null) {
             $config['fallback'] = ['path' => $meta['fallback_path'], 'sha256' => $meta['fallback_sha256']];
         }
@@ -438,10 +439,11 @@ function relSaveLayout(array $layout, int $expectedRevision): array
         }
 
         $fallback = $layout['fallback'] ?? null;
-        $pdo->prepare('UPDATE screen_layout_meta SET revision = revision + 1, fallback_path = ?, fallback_sha256 = ? WHERE id = ?')
+        $pdo->prepare('UPDATE screen_layout_meta SET revision = revision + 1, fallback_path = ?, fallback_sha256 = ?, player_volume = ? WHERE id = ?')
             ->execute([
                 $fallback['path'] ?? null,
                 $fallback['sha256'] ?? null,
+                array_key_exists('playerVolume', $layout) ? $layout['playerVolume'] : $meta['player_volume'],
                 (int) $meta['id'],
             ]);
         $pdo->commit();

@@ -13,6 +13,8 @@ dependencies:
   http: ^1.7.0
   path_provider: ^2.1.6
   video_player: ^2.14.1
+  webview_flutter: ^4.14.1
+  webview_flutter_android: ^4.14.1
   youtube_player_iframe: ^6.0.4
 
 dev_dependencies:

@@ -108,6 +108,7 @@ export default function ScreenLayoutControl({ playlists, assets, activeItems, se
   const { published, status, error, accept, refresh } = usePublishedLayout();
   const config = published?.config ?? EMPTY_LAYOUT_CONFIG;
   const [draft, setDraft] = useState<ScreenLayout>(SHOP_LAYOUT);
+  const [volumeDraft, setVolumeDraft] = useState<number | null>(null);
   const [streamType, setStreamType] = useState<StreamSource['type']>('youtube');
   const [sourceInput, setSourceInput] = useState('');
   const youtubePlaylists: YouTubePlaylist[] = (() => {
@@ -133,6 +134,7 @@ export default function ScreenLayoutControl({ playlists, assets, activeItems, se
   const [bottomPaused, setBottomPaused] = useState(false);
   const canPublish = Boolean(published && status === 'ready');
   const pendingDisabled = !canPublish || busy;
+  const playerVolume = volumeDraft ?? config.playerVolume ?? 100;
   const scheduled = getActiveLayout(config, now);
   const draftStream = draft.mode === 'shop' ? null : parseStream(streamType, sourceInput);
   const shop = selectShopMedia(draft.shop, playlists, assets, activeItems);
@@ -185,12 +187,13 @@ export default function ScreenLayoutControl({ playlists, assets, activeItems, se
     }
   };
 
-  const mutate = (change: (current: LayoutConfig) => LayoutConfig | Promise<LayoutConfig>, message: string) => {
+  const mutate = (change: (current: LayoutConfig) => LayoutConfig | Promise<LayoutConfig>, message: string, onSuccess?: () => void) => {
     if (!published || !canPublish || busy) return;
     void perform(async () => {
       const next = await change(published.config);
       const row = await publishLayout(next, published);
       accept(row);
+      onSuccess?.();
     }, message);
   };
 
@@ -388,6 +391,33 @@ export default function ScreenLayoutControl({ playlists, assets, activeItems, se
                 );
               })}
             </div>
+          </div>
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="min-w-44 flex-1">
+              <Field label={`TV player volume · ${playerVolume}%`}>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={playerVolume}
+                  disabled={pendingDisabled}
+                  onChange={event => setVolumeDraft(event.currentTarget.valueAsNumber)}
+                  className="w-full accent-yellow-400"
+                />
+              </Field>
+            </div>
+            <button
+              type="button"
+              className={secondary}
+              disabled={pendingDisabled}
+              onClick={() => mutate(
+                current => ({ ...current, playerVolume }),
+                'TV player volume published.',
+                () => setVolumeDraft(null),
+              )}
+            >
+              Apply Volume
+            </button>
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={`${primary} aria-disabled:opacity-40`} aria-disabled={pendingDisabled} onClick={() => mutate(current => ({ ...current, override: validatedDraft() }), 'Manual layout published.')}>Apply Now</button>
