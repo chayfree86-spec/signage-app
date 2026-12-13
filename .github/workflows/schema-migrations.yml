@@ -1,0 +1,41 @@
+name: Run deployed schema migrations
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: signage-production-schema
+  cancel-in-progress: true
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Verify the deploy bundle contains the current migrations
+        run: |
+          php backend/tests/schema_migrations_test.php
+          source_revision=$(php -r 'require "backend/database/schema_migrations.php"; echo schemaMigrationRevision();')
+          deployed_revision=$(php -r 'require "dist/signage-backend/database/schema_migrations.php"; echo schemaMigrationRevision();')
+          cmp backend/src/api.php dist/signage-backend/src/api.php
+          test "$source_revision" = "$deployed_revision"
+          echo "MIGRATION_REVISION=$source_revision" >> "$GITHUB_ENV"
+      - name: Wait for hosting and verify migrations ran
+        run: |
+          url="https://tv.chaychaupal.com/api/index.php?action=migration-status&revision=$MIGRATION_REVISION"
+          for attempt in $(seq 1 30); do
+            if response=$(curl --fail --silent --show-error --max-time 15 --request POST "$url") &&
+                jq -e --arg revision "$MIGRATION_REVISION" '.revision == $revision and .migrated == true' <<< "$response" >/dev/null; then
+              echo "Schema migrations verified."
+              exit 0
+            fi
+            echo "Waiting for the hosted release ($attempt/30)"
+            sleep 8
+          done
+          echo "::error::The expected hosted release did not confirm its schema migrations. Check the hosting deployment and PHP error log."
+          exit 1

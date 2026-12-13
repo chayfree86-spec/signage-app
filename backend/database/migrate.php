@@ -9,11 +9,13 @@ declare(strict_types=1);
  *
  * - Creates migrations table if missing.
  * - Runs pending .sql files from database/migrations in filename order.
- * - Each file runs in its own transaction where possible (DDL auto-commits in MySQL).
+ * - Applies only additive schema changes under a database-scoped lock.
  * - Records applied migrations so re-runs are no-ops.
  * - After schema migrations, imports legacy JSON state (signage_state) into
  *   relational tables when they are empty. Safe to re-run.
  */
+
+require __DIR__ . '/schema_migrations.php';
 
 $configPath = getenv('SIGNAGE_ENV_FILE') ?: dirname(__DIR__) . '/.env';
 $fileConfig = is_readable($configPath) ? parse_ini_file($configPath, false, INI_SCANNER_RAW) : [];
@@ -40,24 +42,6 @@ function migTableExists(PDO $pdo, string $table): bool
     $stmt = $pdo->prepare('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?');
     $stmt->execute([$table]);
     return (int) $stmt->fetchColumn() > 0;
-}
-
-function migRunSqlFile(PDO $pdo, string $path): void
-{
-    $sql = file_get_contents($path);
-    if ($sql === false) throw new RuntimeException("Cannot read {$path}");
-    // Strip comment lines, split on semicolons at end of line.
-    $lines = [];
-    foreach (explode("\n", $sql) as $line) {
-        $trimmed = ltrim($line);
-        if (str_starts_with($trimmed, '--')) continue;
-        $lines[] = $line;
-    }
-    $body = implode("\n", $lines);
-    $statements = array_filter(array_map('trim', explode(';', $body)), fn($s) => $s !== '');
-    foreach ($statements as $statement) {
-        $pdo->exec($statement);
-    }
 }
 
 function migImportLegacy(PDO $pdo): void
@@ -249,32 +233,7 @@ function migImportLegacy(PDO $pdo): void
 
 try {
     $pdo = migDb();
-    $pdo->exec("CREATE TABLE IF NOT EXISTS migrations (
-        id INT UNSIGNED NOT NULL AUTO_INCREMENT,
-        migration VARCHAR(255) NOT NULL,
-        applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        PRIMARY KEY (id),
-        UNIQUE KEY uq_migration (migration)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-
-    $applied = $pdo->query('SELECT migration FROM migrations')->fetchAll(PDO::FETCH_COLUMN);
-    $appliedSet = array_flip($applied);
-
-    $dir = __DIR__ . '/migrations';
-    $files = glob($dir . '/*.sql') ?: [];
-    sort($files);
-
-    foreach ($files as $file) {
-        $name = basename($file);
-        if (isset($appliedSet[$name])) {
-            echo "Skip {$name} (already applied)\n";
-            continue;
-        }
-        echo "Apply {$name} ... ";
-        migRunSqlFile($pdo, $file);
-        $pdo->prepare('INSERT INTO migrations (migration) VALUES (?)')->execute([$name]);
-        echo "done\n";
-    }
+    foreach (applySchemaMigrations($pdo) as $name) echo "Applied {$name}\n";
 
     migImportLegacy($pdo);
     echo "Migrations complete.\n";

@@ -28,10 +28,16 @@ Open `http://localhost:5173/` for admin and `http://localhost:5173/screen/` for 
 ## Shared hosting
 
 1. Use PHP 8.1+ with PDO MySQL and Fileinfo, and MySQL 5.7+ or a compatible MariaDB release. Create the database and import `backend/database/schema.sql`.
-2. Copy `backend/src/` and the filled-in `.env` to a private directory named `signage-backend` next to the web root. Keep the environment file and uploads in that private directory or set `UPLOAD_DIR` to another private writable path. Keep `SESSION_SECURE=1` for HTTPS.
+2. Copy `backend/src/`, `backend/database/`, and the filled-in `.env` to a private directory named `signage-backend` next to the web root. Keep the environment file and uploads in that private directory or set `UPLOAD_DIR` to another private writable path. Keep `SESSION_SECURE=1` for HTTPS.
 3. When preparing a web release, run `npm --prefix frontend run build` and upload the contents of `dist/` to the web root.
 4. Upload `backend/public/api/index.php` to the web root at `api/index.php`. The entry point resolves the adjacent private `signage-backend` directory. For a different layout, configure `SIGNAGE_BACKEND_DIR` to the private backend path.
 5. Set server upload limits to suit the media you want to publish. The API accepts JPG, PNG, WebP, GIF, MP4, WebM and MOV media up to 100 MB. Fallback images support JPG, PNG or WebP up to 5 MB.
 
 The schema is additive. Existing content in a previous provider or browser cache requires a separate import. The admin publishes the fallback asset and configuration. The Flutter player caches verified fallback images and reports playback to the admin.
+
+### Automatic schema migrations
+
+Run `npm --prefix frontend run build` and commit the resulting `dist/` changes with migrations. A push to `main` starts the GitHub Actions migration check. It waits for the matching bundle on the existing hosting deployment, then runs the bundled migrations against the hosting database. The database account needs permission to create tables, add columns and indexes, and record migrations. Check the workflow and the hosting PHP error log if the host does not confirm success.
+
+Name new files with the next numeric prefix under `backend/database/migrations/`. Use `CREATE TABLE IF NOT EXISTS` with InnoDB and utf8mb4, a single `ALTER TABLE … ADD COLUMN …`, or `CREATE INDEX …` per statement. The runner rejects other SQL before applying pending schema changes. It records completed files and skips columns and indexes already present, including manually applied changes. Do not change migration files that have shipped. The legacy data import remains a separate CLI operation.
 

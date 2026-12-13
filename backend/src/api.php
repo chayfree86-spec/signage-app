@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/layout.php';
 require __DIR__ . '/relational.php';
+require dirname(__DIR__) . '/database/schema_migrations.php';
 date_default_timezone_set('UTC');
 ini_set('display_errors', '0');
 
@@ -213,6 +214,15 @@ function sendFile(string $name, string $method): never
 try {
     $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
     $action = $_GET['action'] ?? '';
+    if ($action === 'migration-status' && $method === 'POST') {
+        $revision = schemaMigrationRevision();
+        $expected = $_GET['revision'] ?? '';
+        if (!is_string($expected) || !hash_equals($revision, $expected)) {
+            fail(409, 'The requested migration release is not deployed.');
+        }
+        applySchemaMigrations(db());
+        respond(['revision' => $revision, 'migrated' => true]);
+    }
     if ($action === 'file' && in_array($method, ['GET', 'HEAD'], true)) sendFile((string) ($_GET['name'] ?? ''), $method);
 
     if ($action === 'screen-playback') {
@@ -304,6 +314,9 @@ try {
             if (!$exists) {
                 fail(422, 'One of the selected media sources is missing. Select a published asset or playlist.');
             }
+        }
+        if (!schemaMigrationObjectExists(db(), ['column', 'screen_layout_meta', 'player_volume'])) {
+            applySchemaMigrations(db());
         }
         respond(relSaveLayout($layout, $revision));
     }
