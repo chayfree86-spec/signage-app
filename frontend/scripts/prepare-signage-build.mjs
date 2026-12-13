@@ -1,12 +1,56 @@
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 const root = process.cwd();
 const buildDir = path.resolve(root, "../dist");
 const assetsDir = path.join(buildDir, "assets");
 const screenDir = path.join(buildDir, "screen");
+const apiDir = path.join(buildDir, "api");
+const backendDir = path.join(buildDir, "signage-backend");
 
 await mkdir(screenDir, { recursive: true });
+await mkdir(apiDir, { recursive: true });
+
+// Web-root API entry point. It resolves the private backend directory
+// next to the web root (signage-backend) at runtime.
+await writeFile(
+  path.join(apiDir, "index.php"),
+  [
+    "<?php",
+    "declare(strict_types=1);",
+    "",
+    "$backend = getenv('SIGNAGE_BACKEND_DIR') ?: dirname(__DIR__) . '/signage-backend';",
+    "if (!is_file($backend . '/src/api.php')) {",
+    "    $backend = dirname(__DIR__, 2) . '/signage-backend';",
+    "}",
+    "if (!is_file($backend . '/src/api.php')) {",
+    "    http_response_code(503);",
+    "    header('Content-Type: application/json');",
+    "    echo '{\"error\":\"Signage backend is not configured.\"}';",
+    "    exit;",
+    "}",
+    "require $backend . '/src/api.php';",
+    "",
+  ].join("\n")
+);
+
+// Bundle the private backend inside dist so a plain git deploy of dist/
+// carries everything the API needs. The .env file is copied as-is from
+// backend/.env (it is tracked in git per project setup) and storage/
+// stays empty in git; the server creates upload files at runtime.
+const repoRoot = path.resolve(root, "..");
+await cp(path.join(repoRoot, "backend/src"), path.join(backendDir, "src"), { recursive: true });
+await cp(path.join(repoRoot, "backend/database"), path.join(backendDir, "database"), { recursive: true });
+await mkdir(path.join(backendDir, "storage"), { recursive: true });
+await writeFile(path.join(backendDir, "storage/.gitkeep"), "");
+try {
+  const envContent = await readFile(path.join(repoRoot, "backend/.env"), "utf8");
+  await writeFile(path.join(backendDir, ".env"), envContent);
+} catch {
+  // Local dev without a .env file: the server .env.example is the template.
+  const example = await readFile(path.join(repoRoot, "backend/.env.example"), "utf8").catch(() => "");
+  if (example) await writeFile(path.join(backendDir, ".env.example"), example);
+}
 
 const indexHtml = await buildLegacyFirstIndexHtml("./assets/");
 await writeFile(path.join(buildDir, "index.html"), indexHtml);
@@ -27,6 +71,8 @@ await writeFile(
     "  </FilesMatch>",
     "</IfModule>",
     "RewriteEngine On",
+    // Protect the bundled private backend: only api/index.php is public.
+    "RewriteRule ^signage-backend/(.*)$ - [F,L]",
     "RewriteCond %{REQUEST_FILENAME} !-f",
     "RewriteCond %{REQUEST_FILENAME} !-d",
     "RewriteRule ^ index.html [L]",

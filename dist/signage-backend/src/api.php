@@ -1,0 +1,338 @@
+<?php
+declare(strict_types=1);
+
+require __DIR__ . '/layout.php';
+require __DIR__ . '/relational.php';
+date_default_timezone_set('UTC');
+ini_set('display_errors', '0');
+
+$configPath = getenv('SIGNAGE_ENV_FILE') ?: dirname(__DIR__) . '/.env';
+$fileConfig = is_readable($configPath) ? parse_ini_file($configPath, false, INI_SCANNER_RAW) : [];
+function config(string $name, string $default = ''): string
+{
+    global $fileConfig;
+    $env = getenv($name);
+    return $env !== false ? $env : (string) ($fileConfig[$name] ?? $default);
+}
+
+function respond(mixed $data, int $status = 200): never
+{
+    http_response_code($status);
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    header('X-Content-Type-Options: nosniff');
+    echo json_encode($data, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+    exit;
+}
+
+function fail(int $status, string $message): never
+{
+    respond(['error' => $message], $status);
+}
+
+function readJson(): array
+{
+    $raw = file_get_contents('php://input', false, null, 0, 2 * 1024 * 1024 + 1);
+    if ($raw === false || strlen($raw) > 2 * 1024 * 1024) fail(413, 'Request is too large.');
+    $data = json_decode($raw, true);
+    if (!is_array($data)) fail(400, 'Send a valid JSON object or array.');
+    return $data;
+}
+
+function db(): PDO
+{
+    return relDb();
+}
+
+function startSession(): void
+{
+    session_name('signage_admin');
+    session_start([
+        'use_strict_mode' => 1, 'use_only_cookies' => 1, 'cookie_httponly' => 1,
+        'cookie_secure' => config('SESSION_SECURE', '1') === '1', 'cookie_samesite' => 'Strict',
+    ]);
+    if (isset($_SESSION['expires']) && $_SESSION['expires'] < time()) $_SESSION = [];
+    $_SESSION['csrf'] ??= bin2hex(random_bytes(32));
+}
+
+function requireToken(): void
+{
+    if (!hash_equals($_SESSION['csrf'], $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '')) fail(403, 'Session expired. Refresh and sign in again.');
+}
+
+function localDevelopment(): bool
+{
+    return PHP_SAPI === 'cli-server'
+        && config('LOCAL_NO_LOGIN', '0') === '1'
+        && in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)
+        && preg_match('/^(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?$/D', $_SERVER['HTTP_HOST'] ?? '') === 1;
+}
+
+function sessionData(): array
+{
+    return ['email' => $_SESSION['email'] ?? null, 'csrf' => $_SESSION['csrf'], 'local' => localDevelopment()];
+}
+
+function login(array $payload): array
+{
+    $email = config('ADMIN_EMAIL');
+    $hash = config('ADMIN_PASSWORD_HASH');
+    if ($email === '' || $hash === '') fail(503, 'Set the admin account in the backend environment file.');
+    $client = hash('sha256', $_SERVER['REMOTE_ADDR'] ?? 'unknown');
+    $window = intdiv(time(), 60);
+    $pdo = db();
+    $pdo->beginTransaction();
+    $query = $pdo->prepare('INSERT INTO login_rate (client_hash, window_start, attempts) VALUES (?, ?, 1)
+        ON DUPLICATE KEY UPDATE attempts = IF(window_start = ?, attempts + 1, 1), window_start = ?');
+    $query->execute([$client, $window, $window, $window]);
+    $query = $pdo->prepare('SELECT attempts FROM login_rate WHERE client_hash = ?');
+    $query->execute([$client]);
+    $attempts = (int) $query->fetchColumn();
+    $pdo->commit();
+    if ($attempts > 10) fail(429, 'Too many attempts. Try again in a minute.');
+    $password = $payload['password'] ?? '';
+    $suppliedEmail = $payload['email'] ?? '';
+    if (!is_string($password) || strlen($password) > 1024 || !password_verify($password, $hash)
+        || !is_string($suppliedEmail) || strcasecmp(trim($suppliedEmail), $email) !== 0) fail(401, 'Invalid email or password.');
+    session_regenerate_id(true);
+    $_SESSION = ['email' => $email, 'expires' => time() + 8 * 3600, 'csrf' => bin2hex(random_bytes(32))];
+    return sessionData();
+}
+
+function state(bool $lock = false): array
+{
+    // Legacy JSON state is kept only as a migration fallback.
+    if (!relTableExists('signage_state')) fail(503, 'Initialize the MySQL schema first.');
+    $row = db()->query('SELECT * FROM signage_state WHERE id = 1' . ($lock ? ' FOR UPDATE' : ''))->fetch(PDO::FETCH_ASSOC);
+    if (!$row) fail(503, 'Initialize the MySQL schema first.');
+    return $row;
+}
+
+function layoutRow(): array
+{
+    return relLayoutRow();
+}
+
+function uploadDir(): string
+{
+    return rtrim(config('UPLOAD_DIR') ?: (dirname(__DIR__) . '/storage'), '/');
+}
+
+function mediaUrl(string $name): string
+{
+    return '/api/index.php?action=file&name=' . rawurlencode($name);
+}
+
+function mediaRecord(array $row): array
+{
+    return [
+        'id' => $row['id'], 'name' => $row['name'], 'type' => $row['kind'], 'url' => mediaUrl($row['filename']),
+        'size' => (int) $row['size_bytes'], 'position' => (int) $row['position'],
+        'active' => true, 'created_at' => gmdate(DATE_ATOM, strtotime($row['created_at'])),
+    ];
+}
+
+const MIME_EXTENSIONS = [
+    'image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif',
+    'video/mp4' => 'mp4', 'video/webm' => 'webm', 'video/quicktime' => 'mov',
+];
+
+function upload(bool $fallback): array
+{
+    $file = $_FILES['file'] ?? null;
+    $limit = ($fallback ? 5 : 100) * 1024 * 1024;
+    if (!$file || $file['error'] !== UPLOAD_ERR_OK || $file['size'] < 1 || $file['size'] > $limit) {
+        fail(413, $fallback ? 'Upload a fallback image up to 5 MB.' : 'Upload media within the server upload limit (up to 100 MB).');
+    }
+    $tmp = $file['tmp_name'];
+    $mime = (new finfo(FILEINFO_MIME_TYPE))->file($tmp);
+    $ext = MIME_EXTENSIONS[$mime] ?? null;
+    if (!$ext || ($fallback && !in_array($ext, ['jpg', 'png', 'webp'], true))) fail(415, 'Unsupported media format.');
+    $kind = str_starts_with($mime, 'image/') ? 'image' : 'video';
+    if ($kind === 'image' && !getimagesize($tmp)) fail(415, 'Invalid image.');
+    $hash = hash_file('sha256', $tmp);
+    $name = ($fallback ? 'fallback-' : '') . $hash . '.' . $ext;
+    $dir = uploadDir();
+    if (!is_dir($dir) && !mkdir($dir, 0750, true) && !is_dir($dir)) fail(503, 'The upload directory is unavailable.');
+    $destination = $dir . '/' . $name;
+    if (!is_file($destination) && !move_uploaded_file($tmp, $destination)) fail(503, 'Could not store this file.');
+    if ($fallback) return ['path' => $name, 'sha256' => $hash];
+    $publicId = 'sha256-' . $hash;
+    return relUpsertMedia([
+        'public_id' => $publicId,
+        'filename' => $name,
+        'name' => substr(basename($file['name']), 0, 240),
+        'kind' => $kind,
+        'size_bytes' => $file['size'],
+        'position' => 0,
+    ]);
+}
+
+function sendFile(string $name, string $method): never
+{
+    if (!preg_match('/^(?:fallback-)?[a-f0-9]{64}\.(jpg|png|webp|gif|mp4|webm|mov)$/D', $name, $parts)) fail(404, 'File not found.');
+    $path = uploadDir() . '/' . $name;
+    if (!is_file($path) || !is_readable($path)) fail(404, 'File not found.');
+    $size = filesize($path);
+    $start = 0;
+    $end = $size - 1;
+    header('Accept-Ranges: bytes');
+    header('Cache-Control: public, max-age=31536000, immutable');
+    header('Content-Type: ' . array_search($parts[1], MIME_EXTENSIONS, true));
+    header('X-Content-Type-Options: nosniff');
+    $range = $_SERVER['HTTP_RANGE'] ?? '';
+    if ($range !== '') {
+        if (preg_match('/^bytes=(\d*)-(\d*)$/D', $range, $match) && ($match[1] !== '' || $match[2] !== '')) {
+            $start = $match[1] !== '' ? (int) $match[1] : max(0, $size - (int) $match[2]);
+            $end = $match[1] !== '' && $match[2] !== '' ? min($end, (int) $match[2]) : $end;
+        } else {
+            $start = $size;
+        }
+        if ($start > $end) {
+            header('Content-Range: bytes */' . $size);
+            http_response_code(416);
+            exit;
+        }
+        http_response_code(206);
+        header("Content-Range: bytes $start-$end/$size");
+    }
+    header('Content-Length: ' . ($end - $start + 1));
+    if ($method === 'HEAD') exit;
+    $handle = fopen($path, 'rb');
+    fseek($handle, $start);
+    while (!feof($handle) && $start <= $end && !connection_aborted()) {
+        $chunk = fread($handle, min(65536, $end - $start + 1));
+        if ($chunk === false || $chunk === '') break;
+        echo $chunk;
+        $start += strlen($chunk);
+    }
+    fclose($handle);
+    exit;
+}
+
+try {
+    $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+    $action = $_GET['action'] ?? '';
+    if ($action === 'file' && in_array($method, ['GET', 'HEAD'], true)) sendFile((string) ($_GET['name'] ?? ''), $method);
+
+    if ($action === 'screen-playback') {
+        if ($method === 'GET') {
+            if (!localDevelopment()) {
+                startSession();
+                if (!isset($_SESSION['email'])) fail(401, 'Sign in to view TV playback.');
+                session_write_close();
+            }
+            $row = db()->query('SELECT report, TIMESTAMPDIFF(SECOND, updated_at, UTC_TIMESTAMP()) AS age
+                FROM screen_playback WHERE id = 1')->fetch(PDO::FETCH_ASSOC);
+            respond(['report' => $row ? json_decode($row['report'], true, 512, JSON_THROW_ON_ERROR) : null,
+                'age' => $row ? (int) $row['age'] : null]);
+        }
+        if ($method !== 'POST') fail(405, 'Method not allowed.');
+        $expected = config('TV_DEVICE_TOKEN_HASH');
+        $token = $_SERVER['HTTP_X_SIGNAGE_DEVICE'] ?? '';
+        $deviceAuthorized = $expected !== '' && $token !== '' && hash_equals($expected, hash('sha256', $token));
+        if (!localDevelopment() && !$deviceAuthorized) fail(403, 'This player is not registered to report playback.');
+        $report = readJson();
+        $tracks = $report['tracks'] ?? null;
+        if (!is_array($tracks) || !array_is_list($tracks) || count($tracks) > 2
+            || !in_array($report['layout'] ?? null, ['split', 'full', 'fallback'], true)) {
+            fail(422, 'Invalid playback report.');
+        }
+        foreach ($tracks as $track) {
+            if (!is_array($track)
+                || !in_array($track['region'] ?? null, ['top', 'bottom', 'full'], true)
+                || !in_array($track['state'] ?? null, ['loading', 'playing', 'paused', 'ended'], true)
+                || !is_string($track['title'] ?? null) || strlen($track['title']) > 1000
+                || !is_numeric($track['seconds'] ?? null) || $track['seconds'] < 0) {
+                fail(422, 'Invalid playback item.');
+            }
+        }
+        $report['source'] = ($report['source'] ?? null) === 'android' ? 'android' : 'web';
+        $payload = json_encode($report, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+        if (strlen($payload) > 4096) fail(422, 'Invalid playback report size.');
+        $keepAndroid = "JSON_UNQUOTE(JSON_EXTRACT(report, '$.source')) = 'android'
+            AND ? = 'web' AND updated_at > UTC_TIMESTAMP() - INTERVAL 12 SECOND";
+        db()->prepare("INSERT INTO screen_playback (id, report, updated_at) VALUES (1, ?, UTC_TIMESTAMP())
+            ON DUPLICATE KEY UPDATE
+            report = IF($keepAndroid, report, ?),
+            updated_at = IF($keepAndroid, updated_at, UTC_TIMESTAMP())")
+            ->execute([$payload, $report['source'], $payload, $report['source']]);
+        respond(['ok' => true]);
+    }
+
+    if ($method === 'GET') {
+        if ($action === 'layout') respond(layoutRow());
+        if ($action === 'settings') respond(relSettingsJson());
+        if ($action === 'playlists') respond(relPlaylistsJson());
+        if ($action === 'media') respond(relMediaList());
+        if ($action === 'session') {
+            startSession();
+            respond(sessionData());
+        }
+        fail(404, 'Unknown endpoint.');
+    }
+    if ($method !== 'POST') fail(405, 'Method not allowed.');
+    startSession();
+    requireToken();
+    if ($action === 'login') respond(login(readJson()));
+    if (!isset($_SESSION['email']) && !localDevelopment()) fail(401, 'Sign in to change the TV configuration.');
+    if ($action === 'logout') {
+        $_SESSION = ['csrf' => bin2hex(random_bytes(32))];
+        session_regenerate_id(true);
+        respond(sessionData());
+    }
+    session_write_close();
+
+    if ($action === 'upload' || $action === 'fallback-upload') respond(upload($action === 'fallback-upload'), 201);
+
+    $body = readJson();
+    if ($action === 'layout') {
+        $layout = $body['config'] ?? null;
+        $revision = $body['revision'] ?? null;
+        if (!is_int($revision) || $revision < 0 || !validLayoutConfig($layout)) fail(422, 'Invalid screen layout or schedule.');
+        if (isset($layout['fallback']) && !is_file(uploadDir() . '/' . $layout['fallback']['path'])) fail(422, 'Upload the fallback image first.');
+        $publishedPlaylists = relPlaylistsJson();
+        $layouts = array_merge([$layout['defaultLayout'], $layout['override']], array_column($layout['slots'], 'layout'));
+        foreach ($layouts as $entry) {
+            $source = $entry['shop'] ?? null;
+            if (!$source) continue;
+            if ($source['kind'] === 'asset') {
+                $exists = relMediaByPublicId((string) $source['id']) !== null;
+            } else {
+                $exists = $source['id'] === 'default-playlist' || in_array($source['id'], array_column($publishedPlaylists, 'id'), true);
+            }
+            if (!$exists) {
+                fail(422, 'One of the selected media sources is missing. Select a published asset or playlist.');
+            }
+        }
+        respond(relSaveLayout($layout, $revision));
+    }
+    if ($action === 'settings') {
+        $allowed = array_fill_keys(['youtube_url', 'youtube_enabled', 'qr_text', 'qr_enabled', 'qr_position', 'qr_size',
+            'slide_duration', 'mute', 'youtube_active_id', 'youtube_playlists', 'youtube_loop'], true);
+        $patch = array_intersect_key($body, $allowed);
+        respond(relSaveSettings($patch));
+    }
+    if ($action === 'playlists') {
+        if (!array_is_list($body) || count($body) > 250) fail(422, 'Invalid playlist list.');
+        foreach ($body as $playlist) {
+            if (!is_array($playlist) || !validId($playlist['id'] ?? null) || !is_array($playlist['items'] ?? null)) fail(422, 'Invalid playlist.');
+        }
+        respond(relSavePlaylists($body));
+    }
+    if ($action === 'delete-media' || $action === 'delete-playlist') {
+        $id = $body['id'] ?? null;
+        if (!validId($id)) fail(422, 'Invalid item ID.');
+        $kind = $action === 'delete-media' ? 'asset' : 'playlist';
+        if (relLayoutReferences($kind, (string) $id)) {
+            fail(409, 'This item is referenced in a published screen layout. Change that layout before deleting.');
+        }
+        if ($kind === 'asset') relDeleteMedia((string) $id);
+        else relDeletePlaylist((string) $id);
+        respond(['ok' => true]);
+    }
+    fail(404, 'Unknown endpoint.');
+} catch (Throwable $error) {
+    error_log('Signage API: ' . $error->getMessage());
+    fail(503, 'The signage backend is temporarily unavailable.');
+}
