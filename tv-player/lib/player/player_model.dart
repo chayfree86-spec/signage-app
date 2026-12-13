@@ -69,7 +69,9 @@ class PlayerModel extends ChangeNotifier {
         now.difference(_lastContact!) < const Duration(seconds: 12);
     final current = _published?.resolve(now);
     program = current != null && _programKey(current) == _failedStream
-        ? ScreenProgram(current.revision, [Pane('full', current.rescue)])
+        ? ScreenProgram(current.revision, [
+            Pane('full', current.rescue, paused: current.panes.first.paused),
+          ])
         : current;
     notifyListeners();
   }

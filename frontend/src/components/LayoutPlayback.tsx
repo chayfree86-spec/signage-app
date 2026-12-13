@@ -237,6 +237,7 @@ interface LayoutPlaybackProps {
   activeItems?: MediaItem[];
   topPaused?: boolean;
   bottomPaused?: boolean;
+  showWindowControls?: boolean;
 }
 
 function parseYouTubePlaylists(raw?: string): YouTubePlaylist[] {
@@ -318,7 +319,7 @@ export default function LayoutPlayback(props: LayoutPlaybackProps) {
   return <LayoutRun key={`${streamKey}:${windowKey}`} {...props} stream={stream} />;
 }
 
-function LayoutRun({ layout, stream, media, settings, transition, muted, fallbackUrl, playlists = [], assets = [], activeItems = [], topPaused: topPausedProp, bottomPaused: bottomPausedProp }: LayoutPlaybackProps & { stream: StreamSource | null }) {
+function LayoutRun({ layout, stream, media, settings, transition, muted, fallbackUrl, playlists = [], assets = [], activeItems = [], topPaused: topPausedProp, bottomPaused: bottomPausedProp, showWindowControls = true }: LayoutPlaybackProps & { stream: StreamSource | null }) {
   const [failed, setFailed] = useState(false);
   const onFailure = useRef(() => setFailed(true)).current;
   const [topPausedState, setTopPausedState] = useState(false);
@@ -350,7 +351,7 @@ function LayoutRun({ layout, stream, media, settings, transition, muted, fallbac
       return (
         <div className="relative aspect-video min-h-[200px] w-full shrink-0 overflow-hidden bg-black" aria-label={`${position} window YouTube`}>
           <YouTubePlaylistPlayback region={region} position={position} playlistId={source.playlistId} settings={settings} muted={windowMuted} paused={paused} onFailure={onFailure} />
-          {pauseButton(paused, toggle, `${position} window`)}
+          {showWindowControls && pauseButton(paused, toggle, `${position} window`)}
         </div>
       );
     }
@@ -370,7 +371,7 @@ function LayoutRun({ layout, stream, media, settings, transition, muted, fallbac
               paused={paused}
               reportRegion={region}
             />}
-        {pauseButton(paused, toggle, `${position} window`)}
+        {showWindowControls && pauseButton(paused, toggle, `${position} window`)}
       </div>
     );
   };

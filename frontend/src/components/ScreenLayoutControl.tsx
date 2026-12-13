@@ -4,14 +4,15 @@ import { CalendarClock, Image, LayoutTemplate, Pause, Play, RefreshCw } from 'lu
 import type { MediaItem, Playlist, SignageSettings } from '@/lib/db';
 import {
   addLayoutSlot, EMPTY_LAYOUT_CONFIG, formatIst, getActiveLayout, LAYOUT_LABELS, parseIstDateTime,
-  parseStream, selectShopMedia, SHOP_LAYOUT,
-  type LayoutConfig, type ScreenLayout, type ShopSource, type StreamSource, type WindowSource,
+  parseStream, pauseKey, selectShopMedia, setPublishedPause, SHOP_LAYOUT,
+  type LayoutConfig, type PlaybackRegion, type ScreenLayout, type ShopSource, type StreamSource, type WindowSource,
 } from '@/lib/screenLayout';
 import type { YouTubePlaylist } from '@/lib/db';
 import { fallbackImageUrl, publishLayout, uploadFallbackImage } from '@/lib/screenLayoutStore';
 import { usePublishedLayout } from '@/lib/usePublishedLayout';
 import LayoutPlayback from './LayoutPlayback';
-import { ScreenNowPlaying } from '@/lib/ScreenPlaybackStatus';
+import { ScreenNowPlaying, useTVPlayback } from '@/lib/ScreenPlaybackStatus';
+import TvPlaybackPreview from './TvPlaybackPreview';
 import LayoutCardPicker from './LayoutCardPicker';
 import { ThemedDateTimePicker, ThemedFileButton, ThemedSelect } from './ThemedControls';
 
@@ -130,12 +131,18 @@ export default function ScreenLayoutControl({ playlists, assets, activeItems, se
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
   const [image, setImage] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
-  const [topPaused, setTopPaused] = useState(false);
-  const [bottomPaused, setBottomPaused] = useState(false);
+  const [draftPreview, setDraftPreview] = useState(false);
+  const [playbackCommand, setPlaybackCommand] = useState<{ revision: number; region: PlaybackRegion; paused: boolean } | null>(null);
+  const reading = useTVPlayback(visible);
+  const report = reading && now - reading.sampledAt < 12000 ? reading.report : null;
   const canPublish = Boolean(published && status === 'ready');
   const pendingDisabled = !canPublish || busy;
   const playerVolume = volumeDraft ?? config.playerVolume ?? 100;
   const scheduled = getActiveLayout(config, now);
+  const liveLayout = scheduled.layout;
+  const awaitingTV = playbackCommand && (!report || report.revision === null || report.revision < playbackCommand.revision ||
+    (report.revision === playbackCommand.revision && !report.tracks.some(track => track.region === playbackCommand.region &&
+      (playbackCommand.paused ? track.state === 'paused' : track.state === 'playing'))));
   const draftStream = draft.mode === 'shop' ? null : parseStream(streamType, sourceInput);
   const shop = selectShopMedia(draft.shop, playlists, assets, activeItems);
   const fallbackUrl = fallbackImageUrl(config.fallback);
@@ -154,8 +161,6 @@ export default function ScreenLayoutControl({ playlists, assets, activeItems, se
       setDraft(source);
       setStreamType(source.stream?.type ?? 'youtube');
       setSourceInput(source.stream?.value ?? '');
-      setTopPaused(Boolean(source.topPaused));
-      setBottomPaused(Boolean(source.bottomPaused));
     }
   }, [published]);
 
@@ -187,17 +192,21 @@ export default function ScreenLayoutControl({ playlists, assets, activeItems, se
     }
   };
 
-  const mutate = (change: (current: LayoutConfig) => LayoutConfig | Promise<LayoutConfig>, message: string, onSuccess?: () => void) => {
+  const mutate = (change: (current: LayoutConfig) => LayoutConfig | Promise<LayoutConfig>, message: string, onSuccess?: (revision: number) => void) => {
     if (!published || !canPublish || busy) return;
     void perform(async () => {
       const next = await change(published.config);
       const row = await publishLayout(next, published);
       accept(row);
-      onSuccess?.();
+      onSuccess?.(row.revision);
     }, message);
   };
 
-  function validatedDraft(): ScreenLayout {
+  function validatedDraft(publishedLayout?: ScreenLayout | null): ScreenLayout {
+    const pause = (region: PlaybackRegion) => publishedLayout &&
+      (publishedLayout.mode === 'split') === (region !== 'full')
+      ? publishedLayout[pauseKey(publishedLayout, region)]
+      : undefined;
     const checkShop = (shop: ShopSource, label: string) => {
       if (shop?.kind === 'playlist' && !playlists.some(item => item.id === shop.id)) {
         throw new Error(`Select an available shop playlist for ${label}.`);
@@ -222,11 +231,13 @@ export default function ScreenLayoutControl({ playlists, assets, activeItems, se
         topWindow: draft.topWindow ?? defaultTop,
         bottomWindow: draft.bottomWindow ?? defaultBottom,
         stream: null,
+        topPaused: pause(draft.splitPosition === 'shop-top' ? 'bottom' : 'top'),
+        bottomPaused: pause(draft.splitPosition === 'shop-top' ? 'top' : 'bottom'),
       };
     }
     if (draft.mode !== 'shop' && !draftStream) throw new Error('Enter a valid YouTube video or HTTPS HLS URL.');
     checkShop(draft.shop, 'shop media');
-    return { ...draft, stream: draftStream };
+    return { ...draft, stream: draftStream, topPaused: pause('full'), bottomPaused: undefined };
   }
 
   function copyLayout(layout: ScreenLayout) {
@@ -255,7 +266,7 @@ export default function ScreenLayoutControl({ playlists, assets, activeItems, se
         </div>
       </div>
 
-      {visible && <ScreenNowPlaying revision={published?.revision} />}
+      {visible && <ScreenNowPlaying revision={published?.revision} report={report} />}
 
       {error && <p role="alert" className="text-sm text-amber-300">{error}</p>}
 
@@ -420,7 +431,7 @@ export default function ScreenLayoutControl({ playlists, assets, activeItems, se
             </button>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={`${primary} aria-disabled:opacity-40`} aria-disabled={pendingDisabled} onClick={() => mutate(current => ({ ...current, override: validatedDraft() }), 'Manual layout published.')}>Apply Now</button>
+            <button type="button" className={`${primary} aria-disabled:opacity-40`} aria-disabled={pendingDisabled} onClick={() => mutate(current => ({ ...current, override: validatedDraft(getActiveLayout(current, Date.now()).layout) }), 'Manual layout published.')}>Apply Now</button>
             <button className={secondary} disabled={pendingDisabled} onClick={() => mutate(current => ({ ...current, defaultLayout: validatedDraft() }), 'Default layout published.')}>Set as Default</button>
             <button className={secondary} disabled={pendingDisabled || !config.override} onClick={() => mutate(current => ({ ...current, override: null }), 'Schedule resumed.')}>Resume Schedule</button>
           </div>
@@ -428,46 +439,42 @@ export default function ScreenLayoutControl({ playlists, assets, activeItems, se
         <div className="mx-auto w-full max-w-[310px] lg:sticky lg:top-2">
           <div className="rounded-2xl border border-zinc-800 bg-zinc-950/80 p-3 shadow-2xl shadow-black/50 backdrop-blur">
             <div className="mb-2 flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold">Portrait Preview</h3>
-              <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-400">
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
-                Live linked
-              </span>
+              <h3 className="text-sm font-semibold">{draftPreview ? 'Layout Preview' : 'Live TV Preview'}</h3>
+              <button type="button" className="rounded border border-zinc-700 px-2 py-1 text-xs" onClick={() => setDraftPreview(value => !value)}>
+                {draftPreview ? 'Show live TV' : 'Show draft'}
+              </button>
             </div>
             <div className="w-full overflow-hidden rounded-xl border border-zinc-700 bg-black" style={{ aspectRatio: '9 / 16' }}>
-              {visible
-                ? <LayoutPlayback layout={{ ...draft, stream: draftStream }} media={shop.items} settings={settings} transition={shop.transition} muted fallbackUrl={fallbackUrl} playlists={playlists} assets={assets} activeItems={activeItems} topPaused={topPaused} bottomPaused={bottomPaused} />
-                : <div className="grid h-full place-items-center p-3 text-center text-sm text-zinc-400">Preview paused</div>}
+              {visible && (draftPreview
+                ? <LayoutPlayback layout={{ ...draft, stream: draftStream, topPaused: false, bottomPaused: false }} media={shop.items} settings={settings} transition={shop.transition} muted fallbackUrl={fallbackUrl} playlists={playlists} assets={assets} activeItems={activeItems} showWindowControls={false} />
+                : <TvPlaybackPreview report={report} sampledAt={reading?.sampledAt ?? 0} fallbackUrl={fallbackUrl} />)}
             </div>
-            {draft.mode === 'split' && (
-              <div className="mt-2 grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const next = !topPaused;
-                    setTopPaused(next);
-                    setDraft(current => ({ ...current, topPaused: next }));
-                  }}
-                  className="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-zinc-700 px-2 py-2 text-xs font-bold transition-all hover:bg-zinc-800"
-                  aria-label={topPaused ? 'Play top window' : 'Pause top window'}
-                >
-                  {topPaused ? <Play size={13} /> : <Pause size={13} />}
-                  {topPaused ? 'Play top' : 'Pause top'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const next = !bottomPaused;
-                    setBottomPaused(next);
-                    setDraft(current => ({ ...current, bottomPaused: next }));
-                  }}
-                  className="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-zinc-700 px-2 py-2 text-xs font-bold transition-all hover:bg-zinc-800"
-                  aria-label={bottomPaused ? 'Play bottom window' : 'Pause bottom window'}
-                >
-                  {bottomPaused ? <Play size={13} /> : <Pause size={13} />}
-                  {bottomPaused ? 'Play bottom' : 'Pause bottom'}
-                </button>
-              </div>
+            {!draftPreview && liveLayout && (
+              <>
+                <div className="mt-2 flex gap-2">
+                  {(liveLayout.mode === 'split' ? ['top', 'bottom'] as const : ['full'] as const).map(region => {
+                    const paused = Boolean(liveLayout[pauseKey(liveLayout, region)]);
+                    const label = region === 'full' ? 'screen' : region;
+                    return (
+                      <button
+                        key={region}
+                        type="button"
+                        disabled={pendingDisabled}
+                        className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-zinc-700 px-2 py-2 text-xs font-bold hover:bg-zinc-800 disabled:opacity-40"
+                        onClick={() => mutate(
+                          current => setPublishedPause(current, Date.now(), region, !paused),
+                          paused ? 'Play command sent to the TV.' : 'Pause command sent to the TV.',
+                          revision => setPlaybackCommand({ revision, region, paused: !paused }),
+                        )}
+                      >
+                        {paused ? <Play size={13} /> : <Pause size={13} />}
+                        {paused ? 'Play' : 'Pause'} {label}
+                      </button>
+                    );
+                  })}
+                </div>
+                {awaitingTV && <p role="status" className="mt-2 text-xs text-zinc-400">Waiting for TV confirmation</p>}
+              </>
             )}
           </div>
         </div>

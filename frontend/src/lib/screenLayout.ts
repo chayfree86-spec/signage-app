@@ -57,6 +57,25 @@ export function getActiveLayout(config: LayoutConfig, time: number) {
   return { layout: config.defaultLayout, reason: 'Default layout', next };
 }
 
+export type PlaybackRegion = 'top' | 'bottom' | 'full';
+
+export function pauseKey(layout: ScreenLayout, region: PlaybackRegion): 'topPaused' | 'bottomPaused' {
+  if (region === 'full') return 'topPaused';
+  return (region === 'top') !== (layout.splitPosition === 'shop-top') ? 'topPaused' : 'bottomPaused';
+}
+
+export function setPublishedPause(config: LayoutConfig, time: number, region: PlaybackRegion, paused: boolean): LayoutConfig {
+  const update = (layout: ScreenLayout): ScreenLayout => {
+    if ((layout.mode === 'split') !== (region !== 'full')) throw new Error('The TV layout changed. Try again.');
+    return { ...layout, [pauseKey(layout, region)]: paused };
+  };
+  if (config.override) return { ...config, override: update(config.override) };
+  const slot = config.slots.find(item => item.start <= time && time < item.end);
+  if (slot) return { ...config, slots: config.slots.map(item => item.id === slot.id ? { ...item, layout: update(item.layout) } : item) };
+  if (!config.defaultLayout) throw new Error('Publish a TV layout before controlling playback.');
+  return { ...config, defaultLayout: update(config.defaultLayout) };
+}
+
 export function parseStream(type: StreamSource['type'], input: string): StreamSource | null {
   const value = input.trim();
   if (type === 'youtube' && /^[\w-]{11}$/.test(value)) return { type, value };

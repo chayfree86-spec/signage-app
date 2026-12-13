@@ -16,6 +16,6 @@ Use hot reload or hot restart while iterating. The debug manifest allows HTTP on
 
 ## Hosted build
 
-The default origin is `https://tv.chaychaupal.com`. Build with `SIGNAGE_SERVER_URL` to select a different deployment. Install the same backend schema and API as the admin. To enable TV status reporting on a hosted server, provision a device-scoped random token and configure its SHA-256 digest in backend `TV_DEVICE_TOKEN_HASH`. Supply the token to the player as `SIGNAGE_DEVICE_TOKEN` at build time. This credential only grants playback reporting and is embedded in that device build. Use normal Android release signing before distributing.
+The default origin is `https://tv.chaychaupal.com`. Build with `SIGNAGE_SERVER_URL` to select a different deployment. Install the same backend schema and API as the admin. Live TV Preview uses the player’s playback reports. Provision a device-scoped random token and configure its SHA-256 digest in backend `TV_DEVICE_TOKEN_HASH`. Pass a private JSON file containing `SIGNAGE_DEVICE_TOKEN` using `--dart-define-from-file` on each build for that TV. Keep the file and the resulting APK private. This credential only grants playback reporting. Use normal Android release signing before distributing.
 
 The player downloads and verifies the admin's fallback image for offline startup, with a built-in standby view available before the first successful download.

@@ -101,7 +101,7 @@ class _PlaybackPaneState extends State<PlaybackPane> {
     widget.onSample(
       track == null
           ? null
-          : {'title': track.title, 'seconds': 0, 'state': 'loading'},
+          : {..._trackReport(track), 'seconds': 0, 'state': 'loading'},
     );
     final previousVideo = _video;
     _video = null;
@@ -116,6 +116,8 @@ class _PlaybackPaneState extends State<PlaybackPane> {
       final player = YoutubePlayerController(
         params: const YoutubePlayerParams(
           mute: true,
+          showControls: false,
+          pointerEvents: PointerEvents.none,
           showFullscreenButton: false,
           enableCaption: false,
         ),
@@ -270,7 +272,9 @@ class _PlaybackPaneState extends State<PlaybackPane> {
         await video!.setVolume(widget.pane.muted ? 0 : widget.volume / 100);
       }
       if (youtube == null) return;
-      if (widget.pane.muted || widget.volume == 0 || _youtubeState != 'playing') {
+      if (widget.pane.muted ||
+          widget.volume == 0 ||
+          _youtubeState != 'playing') {
         await youtube.mute();
       } else {
         await youtube.setVolume(widget.volume);
@@ -372,7 +376,7 @@ class _PlaybackPaneState extends State<PlaybackPane> {
           ? 'playing'
           : 'loading';
       widget.onSample({
-        'title': track.title,
+        ..._trackReport(track),
         'seconds': seconds.isFinite ? seconds : 0,
         'state': state,
       });
@@ -382,6 +386,14 @@ class _PlaybackPaneState extends State<PlaybackPane> {
       _statusPending = false;
     }
   }
+
+  Json _trackReport(Track track) => {
+    'title': track.title,
+    'kind': track.kind.name,
+    'media': track.source,
+    'fit': track.fit,
+    'rotation': track.rotation,
+  };
 
   void _closeYoutube() {
     unawaited(_youtubeEvents?.cancel());

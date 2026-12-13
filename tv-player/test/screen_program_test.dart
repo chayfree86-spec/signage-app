@@ -113,6 +113,23 @@ void main() {
     expect(model.program?.panes.first.tracks.single.title, 'Shop banner');
     expect(model.program?.panes.last.tracks.first.kind, TrackKind.youtube);
   });
+
+  test('full-screen pause applies to both shop and live stream', () {
+    for (final layout in [
+      {...shop, 'topPaused': true},
+      {
+        'mode': 'live',
+        'audio': 'stream',
+        'stream': {'type': 'youtube', 'value': 'abcdefghijk'},
+        'topPaused': true,
+      },
+    ]) {
+      final pane = build(override: layout).resolve(instant).panes.single;
+      expect(pane.region, 'full');
+      expect(pane.paused, true);
+      expect(pane.tracks, isNotEmpty);
+    }
+  });
 }
 
 class _FixtureRepository extends ScreenRepository {

@@ -4,8 +4,8 @@ import { apiRequest } from './api';
 type Region = 'top' | 'bottom' | 'full';
 type State = 'loading' | 'playing' | 'paused' | 'ended';
 type TrackSample = { title: string; seconds: number; state: State };
-type PlaybackTrack = TrackSample & { region: Region };
-type PlaybackReport = { layout: 'split' | 'full' | 'fallback'; revision: number | null; tracks: PlaybackTrack[]; source?: 'android' | 'web' };
+export type PlaybackTrack = TrackSample & { region: Region; kind?: 'youtube' | 'image' | 'video' | 'hls'; media?: string; fit?: string; rotation?: number };
+export type PlaybackReport = { layout: 'split' | 'full' | 'fallback'; revision: number | null; tracks: PlaybackTrack[]; source?: 'android' | 'web' };
 type Reading = { report: PlaybackReport | null; age: number | null };
 type Reader = () => Promise<TrackSample | null> | TrackSample | null;
 
@@ -57,25 +57,38 @@ export function ScreenPlaybackReporter({ layout, revision, children }: {
   return <PlaybackContext.Provider value={readers}>{children}</PlaybackContext.Provider>;
 }
 
-function formatPosition(seconds: number) {
+export function formatPosition(seconds: number) {
   const elapsed = Math.floor(seconds);
   return `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`;
 }
 
-export function ScreenNowPlaying({ revision }: { revision?: number }) {
-  const [reading, setReading] = useState<Reading | null>(null);
+export function useTVPlayback(enabled: boolean) {
+  const [reading, setReading] = useState<(Reading & { sampledAt: number }) | null>(null);
   useEffect(() => {
-    let disposed = false;
-    const load = () => apiRequest<Reading>('screen-playback').then(data => {
-      if (!disposed) setReading(data);
-    }).catch(() => { if (!disposed) setReading(null); });
+    if (!enabled) return;
+    const controller = new AbortController();
+    let pending = false;
+    const load = async () => {
+      if (pending) return;
+      pending = true;
+      try {
+        const data = await apiRequest<Reading>('screen-playback', { signal: controller.signal });
+        if (!controller.signal.aborted) setReading({ ...data, sampledAt: Date.now() - (data.age ?? 0) * 1000 });
+      } catch {
+        // The last report expires if the connection is lost.
+      } finally {
+        pending = false;
+      }
+    };
     void load();
-    const timer = window.setInterval(load, 3000);
-    return () => { disposed = true; window.clearInterval(timer); };
-  }, []);
+    const timer = window.setInterval(load, 2000);
+    return () => { controller.abort(); window.clearInterval(timer); };
+  }, [enabled]);
+  return reading;
+}
 
-  const online = Boolean(reading?.report && reading.age !== null && reading.age < 12);
-  const report = online ? reading?.report : null;
+export function ScreenNowPlaying({ revision, report }: { revision?: number; report: PlaybackReport | null }) {
+  const online = Boolean(report);
   return (
     <section aria-label="TV now playing" className="h-24 overflow-y-auto rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs">
       <div className="flex flex-wrap items-baseline justify-between gap-1">

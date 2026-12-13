@@ -149,6 +149,7 @@ class PublishedScreen {
             'full',
             [track],
             muted: selected['audio'] != 'stream',
+            paused: selected['topPaused'] == true,
             loop:
                 track.kind != TrackKind.youtube ||
                 settings['youtube_loop'] != false,
@@ -176,6 +177,7 @@ class PublishedScreen {
         muted: selected.isEmpty
             ? settings['mute'] != false
             : selected['audio'] == 'muted',
+        paused: selected['topPaused'] == true,
       ),
     ]);
   }
