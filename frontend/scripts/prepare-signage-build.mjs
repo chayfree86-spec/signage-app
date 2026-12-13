@@ -10,6 +10,7 @@ const backendDir = path.join(buildDir, "signage-backend");
 
 await mkdir(screenDir, { recursive: true });
 await mkdir(apiDir, { recursive: true });
+await cp(path.join(root, 'src/assets/chaupal-tv-icon.png'), path.join(buildDir, 'favicon.png'));
 
 // Web-root API entry point. It resolves the private backend directory
 // next to the web root (signage-backend) at runtime.
@@ -107,7 +108,9 @@ async function buildLegacyFirstIndexHtml(assetPrefix) {
     '    <link rel="preconnect" href="https://fonts.googleapis.com" />',
     '    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />',
     '    <link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet" />',
-    "    <title>Digital Signage Controller</title>",
+    '    <link rel="icon" type="image/png" href="/favicon.png">',
+    '    <link rel="apple-touch-icon" href="/favicon.png">',
+    "    <title>Chay Signage TV</title>",
     `    <link rel="stylesheet" href="${assetPrefix}${cssFile}">`,
     "  </head>",
     "  <body>",

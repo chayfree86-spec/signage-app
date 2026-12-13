@@ -13,7 +13,22 @@ export default defineConfig({
       renderLegacyChunks: true,
     }),
   ],
-  server: { proxy: { "/api": process.env.SIGNAGE_DEV_API || "http://127.0.0.1:8088" } },
+  server: {
+    proxy: {
+      "/api": {
+        target: process.env.SIGNAGE_DEV_API || "https://tv.chaychaupal.com",
+        changeOrigin: true,
+        cookieDomainRewrite: "",
+        configure(proxy) {
+          proxy.on("proxyRes", response => {
+            // Only the local HTTP proxy removes Secure; live HTTPS cookies stay unchanged.
+            const cookies = response.headers["set-cookie"];
+            if (cookies) response.headers["set-cookie"] = cookies.map(cookie => cookie.replace(/;\s*Secure\b/gi, ""));
+          });
+        },
+      },
+    },
+  },
   publicDir: false,
   resolve: {
     alias: {

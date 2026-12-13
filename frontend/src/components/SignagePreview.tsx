@@ -1,4 +1,5 @@
 import { usePlaybackSample } from '@/lib/ScreenPlaybackStatus';
+import chaupalTvIcon from '@/assets/chaupal-tv-icon.png';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   Tv, 
@@ -753,7 +754,7 @@ export default function SignagePreview({
           marginBottom: 16,
         }}
       >
-        <Tv size={32} />
+        <img src={chaupalTvIcon} alt="Chay Chaupal TV" className="h-16 w-16 rounded-xl" />
       </div>
       <h3
         className="text-sm font-bold text-white uppercase tracking-widest"

@@ -27,6 +27,7 @@ import ScreenLayoutControl from '@/components/ScreenLayoutControl';
 import AdminAccess from '@/components/AdminAccess';
 import MediaLibrary from '@/components/MediaLibrary';
 import TvAppLauncher from '@/components/TvAppLauncher';
+import chaupalTvIcon from '@/assets/chaupal-tv-icon.png';
 
 export default function AdminPage() {
   return <AdminAccess>{logout => <AdminDashboard logout={logout} />}</AdminAccess>;
@@ -189,9 +190,7 @@ function AdminDashboard({ logout }: { logout?: () => Promise<void> }) {
       <header className="relative z-10 border-b border-zinc-900 bg-black/60 backdrop-blur-md sticky top-0 px-4 md:px-8 py-3.5 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-md">
         {/* Title logo accent */}
         <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-gradient-to-br from-yellow-400 to-yellow-600 text-black shadow-lg shadow-yellow-500/10">
-            <Tv size={20} className="stroke-[2.5]" />
-          </div>
+          <img src={chaupalTvIcon} alt="Chay Chaupal TV" className="h-10 w-10 shrink-0 rounded-xl shadow-lg shadow-yellow-500/10" />
           <div>
             <h1 className="text-base md:text-lg font-bold tracking-tight text-white flex items-center gap-1.5">
               Chay Signage TV

@@ -116,11 +116,11 @@ class _Standby extends StatelessWidget {
   const _Standby();
 
   @override
-  Widget build(BuildContext context) => const Center(
+  Widget build(BuildContext context) => Center(
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(Icons.live_tv, color: Color(0xfff0bb38), size: 54),
+        Image.asset('assets/chaupal-tv-icon.png', width: 72, height: 72, semanticLabel: 'Chay Chaupal TV'),
         SizedBox(height: 20),
         Text(
           'Chay Signage TV',

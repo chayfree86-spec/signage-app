@@ -23,7 +23,13 @@ npm --prefix frontend ci
 npm --prefix frontend run dev
 ```
 
-Open `http://localhost:5173/` for admin and `http://localhost:5173/screen/` for TV playback. Vite proxies `/api` to PHP. Set `SIGNAGE_DEV_API` to override the development API address.
+Open `http://localhost:5173/` for admin and `http://localhost:5173/screen/` for TV playback. By default, Vite proxies `/api` to `https://tv.chaychaupal.com`, including login and media. Local frontend saves and deletes affect the live database. Production cookie settings remain unchanged; the local HTTP proxy removes the Secure cookie attribute only on its responses.
+
+For isolated local database checks, start PHP with local DB credentials in a separate environment file (`SIGNAGE_ENV_FILE=/absolute/path/to/local.env`) and run `SIGNAGE_DEV_API=http://127.0.0.1:8088 npm --prefix frontend run dev`. Restart Vite when changing API targets. Never change the production environment file to select a test database.
+
+## App branding
+
+The merged Chaupal TV icon is used by the admin header, login, web standby, browser favicon, Apple touch icon, Android launcher, TV banner, splash and Flutter standby. The frontend master asset is `frontend/src/assets/chaupal-tv-icon.png`; matching native assets live in `tv-player/assets/` and Android resources. Android branding changes require rebuilding and installing the APK.
 
 ## Live TV preview
 
