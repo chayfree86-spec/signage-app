@@ -86,6 +86,21 @@ export function setPublishedPause(config: LayoutConfig, time: number, region: Pl
   return { ...config, defaultLayout: update(config.defaultLayout) };
 }
 
+export function playingPlaylistIds(layout: ScreenLayout | null, regions: PlaybackRegion[], activePlaylistId?: string): string[] {
+  if (!layout) return [];
+  return [...new Set(regions.flatMap(region => {
+    if ((layout.mode === 'split') !== (region !== 'full')) return [];
+    let shop = layout.shop;
+    if (layout.mode === 'split') {
+      const source = layout[pauseKey(layout, region) === 'topPaused' ? 'topWindow' : 'bottomWindow'];
+      if (source?.kind === 'youtube') return [];
+      if (source?.kind === 'shop') shop = source.shop;
+      else if (layout.stream && region === (layout.splitPosition === 'shop-top' ? 'bottom' : 'top')) return [];
+    } else if (layout.mode === 'live') return [];
+    return shop?.kind === 'playlist' ? [shop.id] : !shop && activePlaylistId ? [activePlaylistId] : [];
+  }))];
+}
+
 export function parseStream(type: StreamSource['type'], input: string): StreamSource | null {
   const value = input.trim();
   if (type === 'youtube' && /^[\w-]{11}$/.test(value)) return { type, value };

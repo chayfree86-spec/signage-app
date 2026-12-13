@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom';
 import { cloneElement, useEffect, useId, useRef, useState, type ReactElement } from 'react';
-import { CalendarClock, Image, LayoutTemplate, Pause, Play, RefreshCw, SkipBack, SkipForward } from 'lucide-react';
+import { CalendarClock, ChevronDown, Image, LayoutTemplate, Pause, Play, RefreshCw, SkipBack, SkipForward } from 'lucide-react';
 import type { MediaItem, Playlist, SignageSettings } from '@/lib/db';
 import {
   addLayoutSlot, EMPTY_LAYOUT_CONFIG, formatIst, getActiveLayout, LAYOUT_LABELS, parseIstDateTime,
@@ -133,6 +133,8 @@ export default function ScreenLayoutControl({ playlists, assets, activeItems, se
   const [image, setImage] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [draftPreview, setDraftPreview] = useState(false);
+  const [showSchedule, setShowSchedule] = useState(false);
+  const [showFallback, setShowFallback] = useState(false);
   const [playbackCommand, setPlaybackCommand] = useState<{ revision: number; region: PlaybackRegion; paused: boolean } | null>(null);
   const [navigation, setNavigation] = useState<{ id: number; region: PlaybackRegion; sentAt: number } | null>(null);
   const reading = useTVPlayback(visible);
@@ -297,79 +299,135 @@ export default function ScreenLayoutControl({ playlists, assets, activeItems, se
   );
 
   return (
-    <div className="w-full space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-yellow-400"><LayoutTemplate size={17} /><h2 className="text-base font-semibold text-white">Screen Layout</h2></div>
-        <a href="?tv-preview=1" target="_blank" rel="noopener noreferrer" className={secondary}>Open TV Screen</a>
-      </div>
+    <div className="w-full">
+      {error && <p role="alert" className="mb-3 text-xs text-amber-300">{error}</p>}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800/70 bg-zinc-950/60 px-3 py-2 text-xs">
-        <p className="min-w-0 flex-1 truncate text-zinc-400">
-          <span className="font-semibold text-white">{scheduled.layout ? LAYOUT_LABELS[scheduled.layout.mode] : 'Existing playback settings'}</span>
-          <span className="text-zinc-500"> · {scheduled.reason}{scheduled.next ? ` · Next ${formatIst(scheduled.next)}` : ''} · Rev {published?.revision ?? '–'}</span>
-        </p>
-        <div className="flex flex-wrap gap-1.5">
-          <button className="rounded-lg border border-zinc-700 px-2.5 py-1.5 text-xs font-semibold hover:bg-zinc-800 disabled:opacity-40" disabled={!scheduled.layout} onClick={() => {
-            if (scheduled.layout) copyLayout(scheduled.layout);
-          }}>Copy</button>
-          <button className="rounded-lg border border-zinc-700 px-2.5 py-1.5 text-xs font-semibold hover:bg-zinc-800" onClick={refresh}><RefreshCw size={12} className="mr-1 inline" />Refresh</button>
-        </div>
-      </div>
-
-      {visible && <ScreenNowPlaying revision={published?.revision} report={report} />}
-
-      {error && <p role="alert" className="text-sm text-amber-300">{error}</p>}
-
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(225px,310px)]">
-        <div className="space-y-4">
-          <div className="grid gap-1.5 text-sm text-zinc-300">
-            <span id="layout-picker-label">Layout</span>
-            <LayoutCardPicker
-              value={draft.mode}
-              onChange={mode => setDraft(current => ({ ...current, mode, audio: mode === 'shop' ? 'shop' : 'stream' }))}
-            />
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="min-w-0 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-900 pb-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <LayoutTemplate size={16} className="text-yellow-400" />
+              <h2 className="text-sm font-semibold text-white">Screen Layout</h2>
+              <span className="rounded-full border border-zinc-800 bg-zinc-950 px-2.5 py-0.5 text-[11px] text-zinc-400">
+                <span className="font-medium text-zinc-200">{scheduled.layout ? LAYOUT_LABELS[scheduled.layout.mode] : 'Existing settings'}</span>
+                {' · '}
+                {scheduled.reason}
+                {scheduled.next ? ` · Next ${formatIst(scheduled.next)}` : ''}
+                {' · '}Rev {published?.revision ?? '–'}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                className="rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-900 hover:text-white disabled:opacity-40 cursor-pointer transition-colors"
+                disabled={!scheduled.layout}
+                onClick={() => {
+                  if (scheduled.layout) copyLayout(scheduled.layout);
+                }}
+              >
+                Copy
+              </button>
+              <button
+                className="rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-900 hover:text-white cursor-pointer transition-colors"
+                onClick={refresh}
+              >
+                <RefreshCw size={12} className="mr-1 inline" />Refresh
+              </button>
+              <a
+                href="?tv-preview=1"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-900 hover:text-white transition-colors"
+              >
+                Open TV Screen
+              </a>
+            </div>
           </div>
-          {draft.mode === 'split' && (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <WindowPicker
-                title="Top window"
-                value={draft.topWindow ?? defaultTop}
-                playlists={playlists}
-                assets={assets}
-                youtubePlaylists={youtubePlaylists}
-                onChange={source => setDraft(current => ({ ...current, topWindow: source }))}
-              />
-              <WindowPicker
-                title="Bottom window"
-                value={draft.bottomWindow ?? defaultBottom}
-                playlists={playlists}
-                assets={assets}
-                youtubePlaylists={youtubePlaylists}
-                onChange={source => setDraft(current => ({ ...current, bottomWindow: source }))}
+
+          {visible && <ScreenNowPlaying revision={published?.revision} report={report} />}
+
+          <div className="space-y-4 rounded-2xl border border-zinc-900 bg-zinc-950/40 p-4">
+            <div className="grid gap-1.5 text-xs font-medium text-zinc-400">
+              <span id="layout-picker-label">Layout</span>
+              <LayoutCardPicker
+                value={draft.mode}
+                onChange={mode => setDraft(current => ({ ...current, mode, audio: mode === 'shop' ? 'shop' : 'stream' }))}
               />
             </div>
-          )}
-          {draft.mode === 'live' && (
-            <div className="grid gap-3 sm:grid-cols-[180px_minmax(0,1fr)]">
-              <div className="grid gap-1.5 text-sm text-zinc-300">
-                <span>Stream source</span>
-                <div role="radiogroup" aria-label="Stream source" className="grid grid-cols-2 gap-1 rounded-xl border border-zinc-800 bg-zinc-950/60 p-1">
+
+            {draft.mode === 'split' && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <WindowPicker
+                  title="Top window"
+                  value={draft.topWindow ?? defaultTop}
+                  playlists={playlists}
+                  assets={assets}
+                  youtubePlaylists={youtubePlaylists}
+                  onChange={source => setDraft(current => ({ ...current, topWindow: source }))}
+                />
+                <WindowPicker
+                  title="Bottom window"
+                  value={draft.bottomWindow ?? defaultBottom}
+                  playlists={playlists}
+                  assets={assets}
+                  youtubePlaylists={youtubePlaylists}
+                  onChange={source => setDraft(current => ({ ...current, bottomWindow: source }))}
+                />
+              </div>
+            )}
+
+            {draft.mode === 'live' && (
+              <div className="grid gap-3 sm:grid-cols-[160px_minmax(0,1fr)]">
+                <div className="grid gap-1.5 text-xs font-medium text-zinc-400">
+                  <span>Stream source</span>
+                  <div role="radiogroup" aria-label="Stream source" className="grid grid-cols-2 gap-1 rounded-xl border border-zinc-800 bg-zinc-950/60 p-1">
+                    {([
+                      { value: 'youtube', label: 'YouTube' },
+                      { value: 'hls', label: 'HLS' },
+                    ] as const).map(option => {
+                      const active = streamType === option.value;
+                      return (
+                        <button
+                          key={option.value}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => {
+                            setStreamType(option.value);
+                            setSourceInput('');
+                          }}
+                          className={`cursor-pointer rounded-lg px-2 py-1.5 text-xs font-semibold transition-all ${
+                            active ? 'bg-yellow-500 text-black' : 'text-zinc-400 hover:bg-zinc-900 hover:text-white'
+                          }`}
+                        >
+                          {option.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <Field label={streamType === 'youtube' ? 'YouTube link or video ID' : 'HLS manifest URL'}>
+                  <input className={field} value={sourceInput} onChange={event => setSourceInput(event.target.value)} placeholder={streamType === 'youtube' ? 'https://www.youtube.com/live/…' : 'https://your-stream.example/live.m3u8'} />
+                </Field>
+              </div>
+            )}
+
+            {draft.mode === 'split' && (
+              <div className="grid gap-1.5 text-xs font-medium text-zinc-400">
+                <span>Screen position</span>
+                <div role="radiogroup" aria-label="Screen position" className="grid grid-cols-2 gap-1 rounded-xl border border-zinc-800 bg-zinc-950/60 p-1">
                   {([
-                    { value: 'youtube', label: 'YouTube' },
-                    { value: 'hls', label: 'HLS' },
+                    { value: 'stream-top', label: 'Stream on top' },
+                    { value: 'shop-top', label: 'Shop on top' },
                   ] as const).map(option => {
-                    const active = streamType === option.value;
+                    const active = (draft.splitPosition ?? 'stream-top') === option.value;
                     return (
                       <button
                         key={option.value}
                         type="button"
                         role="radio"
                         aria-checked={active}
-                        onClick={() => {
-                          setStreamType(option.value);
-                          setSourceInput('');
-                        }}
-                        className={`cursor-pointer rounded-lg px-2 py-2 text-xs font-bold transition-all ${
+                        onClick={() => setDraft(current => ({ ...current, splitPosition: option.value }))}
+                        className={`cursor-pointer rounded-lg px-2 py-1.5 text-xs font-semibold transition-all ${
                           active ? 'bg-yellow-500 text-black' : 'text-zinc-400 hover:bg-zinc-900 hover:text-white'
                         }`}
                       >
@@ -379,171 +437,183 @@ export default function ScreenLayoutControl({ playlists, assets, activeItems, se
                   })}
                 </div>
               </div>
-              <Field label={streamType === 'youtube' ? 'YouTube link or video ID' : 'HLS manifest URL'}>
-                <input className={field} value={sourceInput} onChange={event => setSourceInput(event.target.value)} placeholder={streamType === 'youtube' ? 'https://www.youtube.com/live/…' : 'https://your-stream.example/live.m3u8'} />
-              </Field>
-            </div>
-          )}
-          {draft.mode === 'split' && (
-            <div className="grid gap-1.5 text-sm text-zinc-300">
-              <span>Screen position</span>
-              <div role="radiogroup" aria-label="Screen position" className="grid grid-cols-2 gap-1 rounded-xl border border-zinc-800 bg-zinc-950/60 p-1">
-                {([
-                  { value: 'stream-top', label: 'Stream on top' },
-                  { value: 'shop-top', label: 'Shop on top' },
-                ] as const).map(option => {
-                  const active = (draft.splitPosition ?? 'stream-top') === option.value;
-                  return (
-                    <button
-                      key={option.value}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      onClick={() => setDraft(current => ({ ...current, splitPosition: option.value }))}
-                      className={`cursor-pointer rounded-lg px-2 py-2 text-xs font-bold transition-all ${
-                        active ? 'bg-yellow-500 text-black' : 'text-zinc-400 hover:bg-zinc-900 hover:text-white'
-                      }`}
-                    >
-                      {option.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-          <Field label="Shop media">
-            <ThemedSelect
-              value={draft.shop ? `${draft.shop.kind}:${draft.shop.id}` : ''}
-              label="Shop media"
-              options={[
-                { value: '', label: 'Active shop playlist' },
-                ...playlists.map(item => ({ value: `playlist:${item.id}`, label: item.name, group: 'Playlists' })),
-                ...assets.map(item => ({ value: `asset:${item.id}`, label: item.name, group: 'Media library' })),
-              ]}
-              onChange={value => {
-                const split = value.indexOf(':');
-                const selection: ShopSource = split < 0 ? null : { kind: value.slice(0, split) as 'asset' | 'playlist', id: value.slice(split + 1) };
-                setDraft(current => ({ ...current, shop: selection }));
-              }}
-            />
-          </Field>
-          <div className="grid gap-1.5 text-sm text-zinc-300">
-            <span>Audio</span>
-            <div role="radiogroup" aria-label="Audio" className={`grid gap-1 rounded-xl border border-zinc-800 bg-zinc-950/60 p-1 ${draft.mode === 'split' ? 'grid-cols-3' : 'grid-cols-2'}`}>
-              {([
-                ...(draft.mode === 'split' ? [{ value: 'stream', label: 'Stream' }] : []),
-                { value: 'shop', label: 'Shop' },
-                { value: 'muted', label: 'Muted' },
-              ] as const).map(option => {
-                const active = draft.audio === option.value;
-                return (
-                  <button
-                    key={option.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    onClick={() => setDraft(current => ({ ...current, audio: option.value as ScreenLayout['audio'] }))}
-                    className={`cursor-pointer rounded-lg px-2 py-2 text-xs font-bold transition-all ${
-                      active ? 'bg-yellow-500 text-black' : 'text-zinc-400 hover:bg-zinc-900 hover:text-white'
-                    }`}
-                  >
-                    {option.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          <div className="flex flex-wrap items-end gap-3">
-            <div className="min-w-44 flex-1">
-              <Field label={`TV player volume · ${playerVolume}%`}>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  value={playerVolume}
-                  disabled={pendingDisabled}
-                  onChange={event => setVolumeDraft(event.currentTarget.valueAsNumber)}
-                  className="w-full accent-yellow-400"
+            )}
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Shop media">
+                <ThemedSelect
+                  value={draft.shop ? `${draft.shop.kind}:${draft.shop.id}` : ''}
+                  label="Shop media"
+                  options={[
+                    { value: '', label: 'Active shop playlist' },
+                    ...playlists.map(item => ({ value: `playlist:${item.id}`, label: item.name, group: 'Playlists' })),
+                    ...assets.map(item => ({ value: `asset:${item.id}`, label: item.name, group: 'Media library' })),
+                  ]}
+                  onChange={value => {
+                    const split = value.indexOf(':');
+                    const selection: ShopSource = split < 0 ? null : { kind: value.slice(0, split) as 'asset' | 'playlist', id: value.slice(split + 1) };
+                    setDraft(current => ({ ...current, shop: selection }));
+                  }}
                 />
               </Field>
+
+              <div className="grid gap-1.5 text-xs font-medium text-zinc-400">
+                <span>Audio</span>
+                <div role="radiogroup" aria-label="Audio" className={`grid gap-1 rounded-xl border border-zinc-800 bg-zinc-950/60 p-1 ${draft.mode === 'split' ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                  {([
+                    ...(draft.mode === 'split' ? [{ value: 'stream', label: 'Stream' }] : []),
+                    { value: 'shop', label: 'Shop' },
+                    { value: 'muted', label: 'Muted' },
+                  ] as const).map(option => {
+                    const active = draft.audio === option.value;
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => setDraft(current => ({ ...current, audio: option.value as ScreenLayout['audio'] }))}
+                        className={`cursor-pointer rounded-lg px-2 py-1.5 text-xs font-semibold transition-all ${
+                          active ? 'bg-yellow-500 text-black' : 'text-zinc-400 hover:bg-zinc-900 hover:text-white'
+                        }`}
+                      >
+                        {option.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
+
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="min-w-44 flex-1">
+                <Field label={`TV player volume · ${playerVolume}%`}>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={playerVolume}
+                    disabled={pendingDisabled}
+                    onChange={event => setVolumeDraft(event.currentTarget.valueAsNumber)}
+                    className="w-full accent-yellow-400"
+                  />
+                </Field>
+              </div>
+              <button
+                type="button"
+                className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs font-semibold text-zinc-200 hover:bg-zinc-900 disabled:opacity-40 cursor-pointer transition-colors"
+                disabled={pendingDisabled}
+                onClick={() => mutate(
+                  current => ({ ...current, playerVolume }),
+                  'TV player volume published.',
+                  () => setVolumeDraft(null),
+                )}
+              >
+                Apply Volume
+              </button>
+            </div>
+
+            <div className="flex flex-wrap gap-2 border-t border-zinc-900 pt-3">
+              <button type="button" className={`${primary} aria-disabled:opacity-40`} aria-disabled={pendingDisabled} onClick={() => mutate(current => ({ ...current, override: validatedDraft(getActiveLayout(current, Date.now()).layout) }), 'Manual layout published.')}>Apply Now</button>
+              <button className={secondary} disabled={pendingDisabled} onClick={() => mutate(current => ({ ...current, defaultLayout: validatedDraft() }), 'Default layout published.')}>Set as Default</button>
+              <button className={secondary} disabled={pendingDisabled || !config.override} onClick={() => mutate(current => ({ ...current, override: null }), 'Schedule resumed.')}>Resume Schedule</button>
+            </div>
+          </div>
+
+          <section className="rounded-2xl border border-zinc-900 bg-zinc-950/30" aria-label="Layout schedule">
             <button
               type="button"
-              className={secondary}
-              disabled={pendingDisabled}
-              onClick={() => mutate(
-                current => ({ ...current, playerVolume }),
-                'TV player volume published.',
-                () => setVolumeDraft(null),
-              )}
+              onClick={() => setShowSchedule(prev => !prev)}
+              aria-expanded={showSchedule}
+              className="flex w-full items-center justify-between px-4 py-3 text-left cursor-pointer"
             >
-              Apply Volume
+              <span className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
+                <CalendarClock size={15} className="text-yellow-400" />
+                Layout Schedule
+                <span className="rounded-full border border-zinc-800 px-2 py-0.5 text-[10px] font-normal text-zinc-400">
+                  {config.slots.length} · IST
+                </span>
+              </span>
+              <ChevronDown size={15} className={`text-zinc-500 transition-transform ${showSchedule ? 'rotate-180' : ''}`} />
             </button>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className={`${primary} aria-disabled:opacity-40`} aria-disabled={pendingDisabled} onClick={() => mutate(current => ({ ...current, override: validatedDraft(getActiveLayout(current, Date.now()).layout) }), 'Manual layout published.')}>Apply Now</button>
-            <button className={secondary} disabled={pendingDisabled} onClick={() => mutate(current => ({ ...current, defaultLayout: validatedDraft() }), 'Default layout published.')}>Set as Default</button>
-            <button className={secondary} disabled={pendingDisabled || !config.override} onClick={() => mutate(current => ({ ...current, override: null }), 'Schedule resumed.')}>Resume Schedule</button>
-          </div>
+            {showSchedule && (
+              <div className="space-y-3 border-t border-zinc-900 p-4">
+                <div className="grid items-end gap-3 md:grid-cols-[1fr_1fr_auto]">
+                  <Field label="Starts"><ThemedDateTimePicker value={startInput} onChange={setStartInput} label="Schedule starts" /></Field>
+                  <Field label="Ends"><ThemedDateTimePicker value={endInput} onChange={setEndInput} label="Schedule ends" /></Field>
+                  <button className={primary} disabled={pendingDisabled} onClick={() => mutate(current => ({
+                    ...current,
+                    slots: addLayoutSlot(current.slots, {
+                      id: crypto.randomUUID(), start: parseIstDateTime(startInput), end: parseIstDateTime(endInput), layout: validatedDraft(),
+                    }),
+                  }), 'Layout schedule published.')}>Schedule Layout</button>
+                </div>
+                {config.slots.length === 0 && <p className="text-xs text-zinc-500">No layout slots scheduled.</p>}
+                <ul className="divide-y divide-zinc-900">
+                  {config.slots.map(slot => (
+                    <li key={slot.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs">
+                      <div><p className="font-semibold text-zinc-200">{LAYOUT_LABELS[slot.layout.mode]}</p><p className="text-zinc-500">{formatIst(slot.start)} to {formatIst(slot.end)} IST</p></div>
+                      <button className={secondary} disabled={pendingDisabled} onClick={() => mutate(current => ({ ...current, slots: current.slots.filter(item => item.id !== slot.id) }), 'Schedule slot removed.')}>Remove</button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </section>
+
+          <section className="rounded-2xl border border-zinc-900 bg-zinc-950/30" aria-label="Offline fallback image">
+            <button
+              type="button"
+              onClick={() => setShowFallback(prev => !prev)}
+              aria-expanded={showFallback}
+              className="flex w-full items-center justify-between px-4 py-3 text-left cursor-pointer"
+            >
+              <span className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
+                <Image size={15} className="text-yellow-400" />
+                Offline Fallback Image
+              </span>
+              <ChevronDown size={15} className={`text-zinc-500 transition-transform ${showFallback ? 'rotate-180' : ''}`} />
+            </button>
+            {showFallback && (
+              <div className="space-y-3 border-t border-zinc-900 p-4">
+                <p className="text-xs text-zinc-400">Publish a portrait image for a server outage. Device download confirmation requires the TV app.</p>
+                {(imagePreview || fallbackUrl) && <img src={imagePreview || fallbackUrl!} alt={imagePreview ? 'Draft fallback image' : 'Published fallback image'} className="h-36 max-w-full rounded-lg border border-zinc-800 bg-black object-contain" />}
+                <div className="flex flex-wrap items-end gap-3">
+                  <Field label="JPG, PNG or WebP · up to 5 MB">
+                    <ThemedFileButton
+                      onFiles={files => setImage(files[0] ?? null)}
+                      accept="image/jpeg,image/png,image/webp"
+                      label={image ? image.name : 'Choose fallback image'}
+                    />
+                  </Field>
+                  <button className={primary} disabled={pendingDisabled || !image} onClick={() => {
+                    if (image) mutate(async current => ({ ...current, fallback: await uploadFallbackImage(image) }), 'Fallback image published to the server.');
+                  }}>Publish Fallback Image</button>
+                </div>
+              </div>
+            )}
+          </section>
         </div>
-        <div className="mx-auto w-full max-w-[310px] lg:sticky lg:top-2">
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-950/80 p-3 shadow-2xl shadow-black/50 backdrop-blur">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold">{draftPreview ? 'Layout Preview' : 'Live TV Preview'}</h3>
-              <button type="button" className="rounded border border-zinc-700 px-2 py-1 text-xs" onClick={() => setDraftPreview(value => !value)}>
+
+        <div className="mx-auto w-full max-w-[320px] lg:mx-0 lg:w-full lg:max-w-none lg:sticky lg:top-4 lg:h-[calc(100dvh-11rem)]">
+          <div className="flex flex-col rounded-2xl border border-zinc-900 bg-zinc-950/50 p-3 lg:h-full">
+            <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold text-zinc-200">{draftPreview ? 'Layout Preview' : 'Live TV Preview'}</h3>
+              <button type="button" className="rounded-md border border-zinc-800 px-2 py-1 text-[11px] text-zinc-300 hover:bg-zinc-900 cursor-pointer" onClick={() => setDraftPreview(value => !value)}>
                 {draftPreview ? 'Show live TV' : 'Show draft'}
               </button>
             </div>
-            <div className="w-full overflow-hidden rounded-xl border border-zinc-700 bg-black" style={{ aspectRatio: '9 / 16' }}>
-              {visible && (draftPreview
-                ? <LayoutPlayback layout={{ ...draft, stream: draftStream, topPaused: false, bottomPaused: false }} media={shop.items} settings={settings} transition={shop.transition} muted fallbackUrl={fallbackUrl} playlists={playlists} assets={assets} activeItems={activeItems} showWindowControls={false} />
-                : <TvPlaybackPreview report={report} sampledAt={reading?.sampledAt ?? 0} fallbackUrl={fallbackUrl} split={liveLayout?.mode === 'split'} controls={playerControls} />)}
+            <div className="flex min-h-0 flex-1 items-center justify-center">
+              <div className="w-full overflow-hidden rounded-xl border border-zinc-800 bg-black lg:h-full lg:w-auto lg:max-w-full" style={{ aspectRatio: '9 / 16' }}>
+                {visible && (draftPreview
+                  ? <LayoutPlayback layout={{ ...draft, stream: draftStream, topPaused: false, bottomPaused: false }} media={shop.items} settings={settings} transition={shop.transition} muted fallbackUrl={fallbackUrl} playlists={playlists} assets={assets} activeItems={activeItems} showWindowControls={false} />
+                  : <TvPlaybackPreview report={report} sampledAt={reading?.sampledAt ?? 0} fallbackUrl={fallbackUrl} split={!report ? draft.mode === 'split' : liveLayout?.mode === 'split'} controls={playerControls} />)}
+              </div>
             </div>
-            {!draftPreview && (awaitingTV || awaitingNavigation) && <p role="status" className="mt-2 text-xs text-zinc-400">Waiting for TV confirmation</p>}
+            {!draftPreview && (awaitingTV || awaitingNavigation) && <p role="status" className="mt-2 shrink-0 text-[11px] text-zinc-500">Waiting for TV confirmation</p>}
           </div>
         </div>
       </div>
-
-      <section className="space-y-3 rounded-xl border border-zinc-800 p-4" aria-label="Layout schedule">
-        <h3 className="flex items-center gap-2 font-semibold"><CalendarClock size={17} className="text-yellow-400" />Layout Schedule <span className="text-xs font-normal text-zinc-400">India Standard Time</span></h3>
-        <div className="grid items-end gap-3 md:grid-cols-[1fr_1fr_auto]">
-          <Field label="Starts"><ThemedDateTimePicker value={startInput} onChange={setStartInput} label="Schedule starts" /></Field>
-          <Field label="Ends"><ThemedDateTimePicker value={endInput} onChange={setEndInput} label="Schedule ends" /></Field>
-          <button className={primary} disabled={pendingDisabled} onClick={() => mutate(current => ({
-            ...current,
-            slots: addLayoutSlot(current.slots, {
-              id: crypto.randomUUID(), start: parseIstDateTime(startInput), end: parseIstDateTime(endInput), layout: validatedDraft(),
-            }),
-          }), 'Layout schedule published.')}>Schedule Layout</button>
-        </div>
-        {config.slots.length === 0 && <p className="text-sm text-zinc-400">No layout slots scheduled.</p>}
-        <ul className="divide-y divide-zinc-800">
-          {config.slots.map(slot => (
-            <li key={slot.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
-              <div><p className="font-semibold">{LAYOUT_LABELS[slot.layout.mode]}</p><p className="text-zinc-400">{formatIst(slot.start)} to {formatIst(slot.end)} IST</p></div>
-              <button className={secondary} disabled={pendingDisabled} onClick={() => mutate(current => ({ ...current, slots: current.slots.filter(item => item.id !== slot.id) }), 'Schedule slot removed.')}>Remove</button>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="space-y-3 rounded-xl border border-zinc-800 p-4" aria-label="Offline fallback image">
-        <h3 className="flex items-center gap-2 font-semibold"><Image size={17} className="text-yellow-400" />Offline Fallback Image</h3>
-        <p className="text-sm text-zinc-400">Publish a portrait image for a server outage. Device download confirmation requires the TV app.</p>
-        {(imagePreview || fallbackUrl) && <img src={imagePreview || fallbackUrl!} alt={imagePreview ? 'Draft fallback image' : 'Published fallback image'} className="h-40 max-w-full rounded-lg border border-zinc-800 bg-black object-contain" />}
-        <div className="flex flex-wrap items-end gap-3">
-          <Field label="JPG, PNG or WebP · up to 5 MB">
-            <ThemedFileButton
-              onFiles={files => setImage(files[0] ?? null)}
-              accept="image/jpeg,image/png,image/webp"
-              label={image ? image.name : 'Choose fallback image'}
-            />
-          </Field>
-          <button className={primary} disabled={pendingDisabled || !image} onClick={() => {
-            if (image) mutate(async current => ({ ...current, fallback: await uploadFallbackImage(image) }), 'Fallback image published to the server.');
-          }}>Publish Fallback Image</button>
-        </div>
-      </section>
       {notice && createPortal(
         <div className="pointer-events-none fixed inset-x-4 bottom-4 z-50 flex justify-center">
           <p role={notice.error ? 'alert' : 'status'} className={`max-w-lg rounded-lg border px-4 py-3 text-sm shadow-lg ${notice.error ? 'border-red-700 bg-red-950 text-red-100' : 'border-green-700 bg-green-950 text-green-100'}`}>{notice.text}</p>

@@ -13,6 +13,14 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-accent-yellow: var(--accent-yellow);
+  --color-zinc-350: #babac1;
+  --color-zinc-450: #898992;
+  --color-zinc-550: #62626b;
+  --color-zinc-650: #484850;
+  --color-zinc-850: #1f1f23;
+  --color-red-450: #f45858;
+  --color-red-550: #e53232;
+  --color-emerald-450: #22c98d;
   --font-sans: "Archivo", Arial, sans-serif;
 }
 
@@ -25,7 +33,7 @@ body {
   background-color: #000000;
   color: #ffffff;
   font-family: var(--font-sans);
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 /* Custom premium scrollbar styling */

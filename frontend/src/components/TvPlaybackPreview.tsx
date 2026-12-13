@@ -116,7 +116,7 @@ export default function TvPlaybackPreview({ report, sampledAt, fallbackUrl, spli
         transform: track?.rotation ? `rotate(${track.rotation}deg)` : undefined,
       };
       const youtube = track?.kind === 'youtube' && /^[\w-]{11}$/.test(track.media ?? '');
-      return <section key={region} className={`flex min-h-0 w-full flex-col ${fixedHeight ? 'shrink-0' : 'flex-1'}`}>
+      return <section key={region} className={`flex min-h-0 w-full flex-col ${fixedHeight ? 'shrink-0' : 'flex-1'} ${regions.length === 2 && region === 'top' ? 'border-b border-zinc-800' : ''}`}>
         <div className={`min-h-0 overflow-hidden ${fixedHeight ? 'aspect-video' : 'flex-1'}`}>
         {track && youtube && <div className="flex h-full items-center"><div className="aspect-video w-full"><YoutubeMirror key={track.media} track={track} sampledAt={sampledAt} /></div></div>}
         {track?.kind === 'image' && url && <img className="h-full w-full" style={style} src={url} alt={track.title} />}

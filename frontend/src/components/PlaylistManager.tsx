@@ -20,7 +20,9 @@ import {
   Lock,
   X,
   ChevronDown,
-  Sparkles
+  Sparkles,
+  Power,
+  Radio
 } from 'lucide-react';
 import { 
   DndContext, 
@@ -39,7 +41,10 @@ import {
   useSortable
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { MediaItem, Playlist, uploadMediaItem, deleteMediaItem, deletePlaylistRecord, isSupportedMediaFile } from '@/lib/db';
+import { MediaItem, Playlist, uploadMediaItem, deleteMediaItem, deletePlaylistRecord, isSupportedMediaFile, resolveActivePlaylist } from '@/lib/db';
+import { usePublishedLayout } from '@/lib/usePublishedLayout';
+import { useTVPlayback } from '@/lib/ScreenPlaybackStatus';
+import { getActiveLayout, playingPlaylistIds } from '@/lib/screenLayout';
 import { ThemedCalendar, ThemedCheckbox, ThemedFileButton, ThemedSelect, ThemedSlider, ThemedTimePicker } from './ThemedControls';
 
 interface PlaylistManagerProps {
@@ -278,6 +283,7 @@ function SortablePlaylistMediaCard({
 
 interface PlaylistCardProps {
   playlist: Playlist;
+  isLive: boolean;
   onSelect: () => void;
   onToggleActive: (active: boolean) => void;
   onDelete?: () => void;
@@ -285,6 +291,7 @@ interface PlaylistCardProps {
 
 const PlaylistCard: React.FC<PlaylistCardProps> = ({
   playlist,
+  isLive,
   onSelect,
   onToggleActive,
   onDelete
@@ -302,16 +309,25 @@ const PlaylistCard: React.FC<PlaylistCardProps> = ({
 
   return (
     <div
+      tabIndex={0}
+      role="group"
+      aria-label={`Playlist ${playlist.name}`}
+      onKeyDown={event => {
+        if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
+          event.preventDefault();
+          onSelect();
+        }
+      }}
       onClick={onSelect}
-      className={`group glass-panel rounded-2xl p-3 sm:p-4 border transition-all duration-500 flex flex-col justify-between h-full min-h-[210px] cursor-pointer hover:-translate-y-1 hover:shadow-[0_12px_30px_rgba(250,204,21,0.06)] hover:border-yellow-500/20 ${
-        playlist.is_online 
+      className={`group glass-panel min-w-0 rounded-2xl p-4 border transition-colors flex flex-col justify-between h-full min-h-[260px] cursor-pointer hover:border-yellow-500/30 focus-visible:outline-2 focus-visible:outline-yellow-400 ${
+        isLive 
           ? 'border-yellow-500/35 shadow-[0_0_20px_rgba(250,204,21,0.04)] bg-zinc-900/55' 
           : 'border-zinc-900 hover:border-zinc-800 hover:bg-zinc-900/10'
       }`}
     >
       <div className="flex flex-col gap-3 min-h-0">
         {/* Aspect Ratio Box with Auto Image Slide */}
-        <div className="relative overflow-hidden aspect-[1.8] rounded-xl border border-zinc-950/60 bg-zinc-950/80 group-hover:border-zinc-800/80 transition-colors shrink-0">
+        <div className="relative overflow-hidden aspect-[9/16] rounded-xl border border-zinc-950/60 bg-zinc-950/80 group-hover:border-zinc-800/80 transition-colors shrink-0">
           {slideshowItems.length > 0 ? (
             slideshowItems.map((item, idx) => (
               item.type === 'video' ? (
@@ -358,27 +374,6 @@ const PlaylistCard: React.FC<PlaylistCardProps> = ({
             </div>
           )}
 
-          {/* Media overlay count badge */}
-          <div className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/60 border border-zinc-800/50 backdrop-blur-sm text-[7.5px] text-zinc-400 font-bold uppercase tracking-wider flex items-center gap-0.5 select-none z-10">
-            <Film size={7.5} className="text-yellow-500" />
-            <span>{playlist.items.length} file{playlist.items.length !== 1 ? 's' : ''}</span>
-          </div>
-
-          {/* Sleek Absolute Active Toggle Toggler inside the thumbnail */}
-          <button
-            onClick={(e) => {
-              e.stopPropagation(); // Prevent opening editor!
-              onToggleActive(!playlist.active);
-            }}
-            className={`absolute top-1.5 right-1.5 px-2 py-0.5 rounded border text-[8px] font-black uppercase tracking-widest cursor-pointer transition-all shadow-md backdrop-blur-sm select-none z-10 ${
-              playlist.active 
-                ? 'bg-yellow-500/20 border-yellow-500/40 text-yellow-400 hover:bg-yellow-500/30' 
-                : 'bg-black/60 border-zinc-850 text-zinc-450 hover:text-white'
-            }`}
-            title={playlist.active ? 'Turn Inactive' : 'Turn Active'}
-          >
-            {playlist.active ? 'Active' : 'Off'}
-          </button>
         </div>
 
         {/* Info */}
@@ -390,12 +385,6 @@ const PlaylistCard: React.FC<PlaylistCardProps> = ({
             >
               {playlist.name}
             </h3>
-            {playlist.is_online && (
-              <span className="flex items-center gap-1 text-[7px] font-black uppercase tracking-widest text-emerald-400 bg-emerald-950/40 px-1.5 py-0.5 rounded-full border border-emerald-900/30 status-pulse shrink-0">
-                <span className="w-1.5 h-1.5 bg-emerald-400 rounded-full animate-pulse" />
-                Live
-              </span>
-            )}
           </div>
 
           {/* Scheduling status summary text */}
@@ -408,7 +397,7 @@ const PlaylistCard: React.FC<PlaylistCardProps> = ({
                   {playlist.schedule_start_time && ` (${playlist.schedule_start_time}-${playlist.schedule_end_time})`}
                 </>
               ) : (
-                'Manual queue'
+                'No schedule'
               )}
             </span>
           </div>
@@ -416,12 +405,19 @@ const PlaylistCard: React.FC<PlaylistCardProps> = ({
       </div>
 
       {/* Footer Action Links */}
-      <div className="flex items-center justify-between gap-1.5 pt-2.5 border-t border-zinc-900/40 mt-1">
-        <span className="flex items-center gap-1 text-[9.5px] text-yellow-500 font-extrabold uppercase tracking-wider group-hover:text-white transition-colors">
-          <FolderOpen size={11} className="shrink-0" />
-          <span>Queue</span>
+      <div className="flex items-center gap-2 pt-2.5 border-t border-zinc-900/40 mt-1 text-[10px]">
+        <span className="flex shrink-0 items-center gap-1 text-zinc-300" title={`${playlist.items.length} files`}>
+          <Film size={13} aria-hidden="true" />
+          <span>{playlist.items.length}</span>
+          <span className="sr-only">files</span>
         </span>
-
+        <button type="button" onClick={event => { event.stopPropagation(); onToggleActive(!playlist.active); }} aria-pressed={playlist.active}
+          aria-label={playlist.active ? 'Deactivate playlist' : 'Activate playlist'} title={playlist.active ? 'Deactivate playlist' : 'Activate playlist'}
+          className={`flex min-h-8 shrink-0 items-center gap-1 rounded-md px-1 focus-visible:outline-2 focus-visible:outline-yellow-400 ${playlist.active ? 'text-emerald-400 hover:bg-emerald-950' : 'text-red-400 hover:bg-red-950'}`}>
+          <Power size={13} aria-hidden="true" />{playlist.active ? 'Active' : 'Inactive'}
+        </button>
+        {isLive && <span className="flex shrink-0 items-center gap-1 text-emerald-400" title="Playing on TV"><Radio size={13} aria-hidden="true" />Live</span>}
+        <span className="flex-1" />
         {onDelete ? (
           <button
             onClick={(e) => {
@@ -458,8 +454,46 @@ export default function PlaylistManager({
   onReloadUploadedMedia,
   onReloadPlaylists
 }: PlaylistManagerProps) {
-  const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(null);
+  const { published } = usePublishedLayout();
+  const reading = useTVPlayback(true);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const report = reading && now - reading.sampledAt < 12000 ? reading.report : null;
+  const livePlaylistIds = published && report?.revision === published.revision && report.layout !== 'fallback'
+    ? playingPlaylistIds(getActiveLayout(published.config, now).layout,
+      report.tracks.filter(track => track.state === 'playing' && (track.kind === 'image' || track.kind === 'video')).map(track => track.region),
+      resolveActivePlaylist(playlists)?.id)
+    : [];
+  const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      return window.localStorage.getItem('signage_pm_selected_playlist_id') || null;
+    } catch {
+      return null;
+    }
+  });
   const [selectedItemIds, setSelectedItemIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    try {
+      if (selectedPlaylistId) {
+        window.localStorage.setItem('signage_pm_selected_playlist_id', selectedPlaylistId);
+      } else {
+        window.localStorage.removeItem('signage_pm_selected_playlist_id');
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }, [selectedPlaylistId]);
+
+  useEffect(() => {
+    if (selectedPlaylistId && playlists.length > 0 && !playlists.some(p => p.id === selectedPlaylistId)) {
+      setSelectedPlaylistId(null);
+    }
+  }, [playlists, selectedPlaylistId]);
   
   // Custom Confirmation Dialog State
   const [confirmModal, setConfirmModal] = useState<{
@@ -1036,13 +1070,13 @@ export default function PlaylistManager({
           ---------------------------------------------------- */}
       {!selectedPlaylistId ? (
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="mr-auto flex min-w-0 flex-wrap items-center gap-3">
               <div className="flex flex-col gap-0.5">
                 <span className="text-[10px] text-zinc-500 font-bold uppercase tracking-wider">
-                  Multi-Playlist Storage
+                  {playlists.length} playlists
                 </span>
-                <p className="text-xs text-zinc-400">Create, manage, and schedule distinct layouts</p>
+                <p className="text-sm text-zinc-400">Manage media queues and playback schedules.</p>
               </div>
 
               {syncState !== 'idle' && (
@@ -1050,14 +1084,6 @@ export default function PlaylistManager({
               )}
             </div>
             
-            <button
-              onClick={onReloadPlaylists}
-              className="flex items-center gap-1.5 px-3 py-2 bg-zinc-950/40 hover:bg-zinc-900 border border-zinc-850 text-zinc-300 hover:text-white text-xs font-bold rounded-xl transition-all cursor-pointer"
-            >
-              <RotateCw size={14} />
-              <span>Refresh</span>
-            </button>
-
             <button
               onClick={() => setShowCreateForm(!showCreateForm)}
               className="flex items-center gap-1.5 px-3 py-2 bg-yellow-500/10 hover:bg-yellow-500 hover:text-black border border-yellow-500/20 text-yellow-500 text-xs font-bold rounded-xl transition-all cursor-pointer"
@@ -1106,11 +1132,12 @@ export default function PlaylistManager({
           )}
 
           {/* List of Playlists */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4 items-stretch">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,200px),1fr))] gap-4 items-stretch">
             {playlists.map((playlist) => (
               <PlaylistCard
                 key={playlist.id}
                 playlist={playlist}
+                isLive={livePlaylistIds.includes(playlist.id)}
                 onSelect={() => setSelectedPlaylistId(playlist.id)}
                 onToggleActive={(active) => handleTogglePlaylistActive(playlist.id, active)}
                 onDelete={playlist.id !== 'default-playlist' ? () => handleDeletePlaylist(playlist.id) : undefined}
@@ -1155,7 +1182,7 @@ export default function PlaylistManager({
                     className="bg-transparent border-b border-transparent hover:border-zinc-800 focus:border-yellow-500/50 outline-none text-white text-base font-extrabold uppercase tracking-wide px-1"
                   />
                   
-                  {managedPlaylist?.is_online && (
+                  {managedPlaylist && livePlaylistIds.includes(managedPlaylist.id) && (
                     <span className="flex items-center gap-1 text-[8.5px] font-black uppercase tracking-widest text-emerald-500 bg-emerald-950/40 px-2 py-0.5 rounded-full border border-emerald-900/50 status-pulse shrink-0">
                       <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full" />
                       Online Live

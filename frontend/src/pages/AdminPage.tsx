@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { 
   Tv, 
-  Settings2, 
+  Settings2, RotateCw, 
   Radio,
   FileImage,
   Images,
@@ -29,6 +29,23 @@ import MediaLibrary from '@/components/MediaLibrary';
 import TvAppLauncher from '@/components/TvAppLauncher';
 import chaupalTvIcon from '@/assets/chaupal-tv-icon.png';
 
+type AdminTab = 'library' | 'media' | 'youtube' | 'apps' | 'system' | 'preview';
+const ADMIN_ACTIVE_TAB_STORAGE_KEY = 'signage_admin_active_tab';
+const ADMIN_TABS: readonly AdminTab[] = ['library', 'media', 'youtube', 'apps', 'system', 'preview'];
+
+function readStoredAdminTab(): AdminTab {
+  if (typeof window === 'undefined') return 'preview';
+  try {
+    const saved = window.localStorage.getItem(ADMIN_ACTIVE_TAB_STORAGE_KEY);
+    if (saved && (ADMIN_TABS as readonly string[]).includes(saved)) {
+      return saved as AdminTab;
+    }
+  } catch {
+    // Ignore storage access errors in restricted browsing modes
+  }
+  return 'preview';
+}
+
 export default function AdminPage() {
   return <AdminAccess>{logout => <AdminDashboard logout={logout} />}</AdminAccess>;
 }
@@ -41,8 +58,16 @@ function AdminDashboard({ logout }: { logout?: () => Promise<void> }) {
   const [allUploadedMedia, setAllUploadedMedia] = useState<MediaItem[]>([]);
   const [settings, setSettings] = useState<SignageSettings | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [activeTab, setActiveTab] = useState<'library' | 'media' | 'youtube' | 'apps' | 'system' | 'preview'>('preview');
+  const [activeTab, setActiveTab] = useState<AdminTab>(readStoredAdminTab);
   const [activeTransitionStyle, setActiveTransitionStyle] = useState<string>('fade-scale');
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(ADMIN_ACTIVE_TAB_STORAGE_KEY, activeTab);
+    } catch {
+      // Ignore storage access errors
+    }
+  }, [activeTab]);
 
   const applyResolvedPlaylistState = useCallback((nextPlaylists: Playlist[]) => {
     setPlaylists(nextPlaylists);
@@ -179,7 +204,7 @@ function AdminDashboard({ logout }: { logout?: () => Promise<void> }) {
   }
 
   return (
-    <div className="min-h-screen bg-black text-white relative overflow-hidden flex flex-col font-sans">
+    <div className="min-h-screen bg-black text-white relative overflow-x-clip flex flex-col font-sans">
       {/* Decorative ambient background glows */}
       <div className="glow-spot top-[-100px] left-[-100px]" />
       <div className="glow-spot bottom-[-150px] right-[-150px]" />
@@ -326,6 +351,9 @@ function AdminDashboard({ logout }: { logout?: () => Promise<void> }) {
                     <h2 className="text-sm md:text-base font-bold text-white uppercase tracking-wider">
                       Playlist Manager & Scheduler
                     </h2>
+                    <button type="button" onClick={() => void handleReloadPlaylists()} aria-label="Refresh playlists" title="Refresh playlists" className="ml-auto grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-zinc-700 text-zinc-300 hover:bg-zinc-800 hover:text-white focus-visible:outline-2 focus-visible:outline-yellow-400">
+                      <RotateCw size={16} aria-hidden="true" />
+                    </button>
                   </div>
                   <PlaylistManager
                     playlists={playlists}

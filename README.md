@@ -27,6 +27,14 @@ Open `http://localhost:5173/` for admin and `http://localhost:5173/screen/` for 
 
 For isolated local database checks, start PHP with local DB credentials in a separate environment file (`SIGNAGE_ENV_FILE=/absolute/path/to/local.env`) and run `SIGNAGE_DEV_API=http://127.0.0.1:8088 npm --prefix frontend run dev`. Restart Vite when changing API targets. Never change the production environment file to select a test database.
 
+## YouTube controls
+
+YouTube stream cards use 16:9 thumbnails with a separate action row and labeled URL field. Loop and mute remain compact toggles; Add Stream Slot is the single add action in the editor toolbar. Playback and saving behavior are unchanged.
+
+## Playlist manager
+
+Playlist thumbnails use the TV's portrait 9:16 ratio. Active/inactive indicators use green/red; Live is shown only for a playlist confirmed playing by a fresh TV report matching the published layout revision. Refresh is an icon in the title row.
+
 ## App branding
 
 The merged Chaupal TV icon is used by the admin header, login, web standby, browser favicon, Apple touch icon, Android launcher, TV banner, splash and Flutter standby. The frontend master asset is `frontend/src/assets/chaupal-tv-icon.png`; matching native assets live in `tv-player/assets/` and Android resources. Android branding changes require rebuilding and installing the APK.

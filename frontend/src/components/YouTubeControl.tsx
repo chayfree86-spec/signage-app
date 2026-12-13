@@ -141,10 +141,10 @@ const YouTubePlaylistCard: React.FC<YouTubePlaylistCardProps> = ({
   return (
     <div
       onClick={onSelect}
-      className={`group relative rounded-2xl p-4 sm:p-5 border transition-all duration-500 flex flex-col justify-between aspect-square cursor-pointer overflow-hidden bg-zinc-950 ${
+      className={`group relative rounded-2xl p-4 sm:p-5 border transition-colors flex flex-col justify-between aspect-square cursor-pointer overflow-hidden bg-zinc-950 ${
         isActive 
-          ? 'border-red-500/35 shadow-[0_0_20px_rgba(239,68,68,0.04)] bg-zinc-900/40' 
-          : 'border-zinc-900 hover:border-red-500/25 hover:bg-zinc-900/10'
+          ? 'border-emerald-500/45 bg-zinc-900/40' 
+          : 'border-zinc-900 hover:border-emerald-500/25 hover:bg-zinc-900/10'
       }`}
     >
       {/* Background preview */}
@@ -217,13 +217,14 @@ const YouTubePlaylistCard: React.FC<YouTubePlaylistCardProps> = ({
           {/* Active Status Toggler Pill */}
           <button
             onClick={(e) => onTogglePlaylistActive(playlist.id, e)}
-            className={`px-2.5 py-0.5 rounded border text-[8px] font-black uppercase tracking-widest cursor-pointer transition-all shrink-0 pointer-events-auto shadow-md backdrop-blur-sm z-10 ${
+            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded border text-[9px] font-bold uppercase tracking-wider cursor-pointer transition-colors shrink-0 pointer-events-auto backdrop-blur-sm z-10 ${
               isActive 
-                ? 'bg-red-500/20 border-red-500/40 text-red-400 hover:bg-red-500/30' 
-                : 'bg-black/60 border-zinc-850 text-zinc-450 hover:text-white'
+                ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-300 hover:bg-emerald-500/25' 
+                : 'bg-black/60 border-zinc-800 text-zinc-400 hover:text-white'
             }`}
           >
-            {isActive ? 'Active' : 'Off'}
+            <Power size={10} aria-hidden="true" />
+            <span>{isActive ? 'Active' : 'Off'}</span>
           </button>
         </div>
       </div>
@@ -240,7 +241,9 @@ const YouTubePlaylistCard: React.FC<YouTubePlaylistCardProps> = ({
 
       {/* Bottom Section */}
       <div className="relative z-10 flex items-center justify-between pt-2.5 border-t border-zinc-900/40 mt-auto">
-        <span className="flex items-center gap-1 text-[9.5px] text-red-500 font-extrabold uppercase tracking-wider group-hover:text-white transition-colors">
+        <span className={`flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider group-hover:text-white transition-colors ${
+          isActive ? 'text-emerald-400' : 'text-zinc-400'
+        }`}>
           <FolderOpen size={11} className="shrink-0" />
           <span>Manage Links</span>
         </span>
@@ -259,11 +262,40 @@ const YouTubePlaylistCard: React.FC<YouTubePlaylistCardProps> = ({
   );
 };
 
+const YT_SELECTED_PLAYLIST_STORAGE_KEY = 'signage_yt_selected_playlist_id';
+
+function readStoredYouTubePlaylistId(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage.getItem(YT_SELECTED_PLAYLIST_STORAGE_KEY) || null;
+  } catch {
+    return null;
+  }
+}
+
 export default function YouTubeControl({ url, playlistsData, enabled, mute, loop = true, onUpdate, slideDuration = 8, activeId }: YouTubeControlProps) {
   const [playlists, setPlaylists] = useState<YouTubePlaylist[]>([]);
   const prevUrlRef = useRef<string>(url);
   const prevPlaylistsDataRef = useRef<string | undefined>(playlistsData);
-  const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(null);
+  const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(readStoredYouTubePlaylistId);
+
+  useEffect(() => {
+    try {
+      if (selectedPlaylistId) {
+        window.localStorage.setItem(YT_SELECTED_PLAYLIST_STORAGE_KEY, selectedPlaylistId);
+      } else {
+        window.localStorage.removeItem(YT_SELECTED_PLAYLIST_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }, [selectedPlaylistId]);
+
+  useEffect(() => {
+    if (selectedPlaylistId && playlists.length > 0 && !playlists.some(p => p.id === selectedPlaylistId)) {
+      setSelectedPlaylistId(null);
+    }
+  }, [playlists, selectedPlaylistId]);
   const [inputValues, setInputValues] = useState<Record<string, string>>({});
   const [focusedItemId, setFocusedItemId] = useState<string | null>(null);
   const fetchedUrlsRef = useRef<Set<string>>(new Set());
@@ -282,6 +314,7 @@ export default function YouTubeControl({ url, playlistsData, enabled, mute, loop
   
   // New playlist state
   const [newPlaylistName, setNewPlaylistName] = useState('');
+  const [showCreatePlaylistModal, setShowCreatePlaylistModal] = useState(false);
 
   const [playingState, setPlayingState] = useState<{ itemId: string | null; progress: number }>({ itemId: null, progress: 0 });
   const [syncingNow, setSyncingNow] = useState(false);
@@ -731,7 +764,7 @@ export default function YouTubeControl({ url, playlistsData, enabled, mute, loop
   return (
     <div className="space-y-6">
       {/* Title & Enable Toggle Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-2">
           <div className="p-2.5 rounded-lg bg-zinc-950/60 border border-zinc-800 text-red-500 shadow-md">
             <Youtube size={18} />
@@ -742,12 +775,12 @@ export default function YouTubeControl({ url, playlistsData, enabled, mute, loop
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div role="group" aria-label="YouTube playback controls" className="flex max-w-full items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
           <button
             onClick={handleSyncNow}
             disabled={syncingNow}
             title="Save YouTube playlists to the signage server"
-            className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wide transition-all duration-300 border border-zinc-700 bg-zinc-950/80 text-zinc-200 hover:border-red-500/50 hover:text-red-200 cursor-pointer select-none disabled:opacity-60 disabled:cursor-wait"
+            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-red-400 border-zinc-700 bg-zinc-950/80 text-zinc-200 hover:border-red-500/50 hover:text-red-200 cursor-pointer select-none disabled:opacity-60 disabled:cursor-wait"
           >
             <RotateCw size={12} className={syncingNow ? 'animate-spin' : ''} />
             {syncingNow ? 'Syncing' : 'Sync YouTube'}
@@ -757,24 +790,17 @@ export default function YouTubeControl({ url, playlistsData, enabled, mute, loop
           <button
             onClick={toggleEnabled}
             title={enabled ? 'Disable YouTube playback' : 'Enable YouTube playback'}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wide transition-all duration-300 border cursor-pointer select-none ${
+            aria-pressed={enabled}
+            className={`inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-red-400 cursor-pointer select-none ${
               enabled
-                ? 'bg-red-500/15 border-red-500/50 text-red-300 shadow-[0_0_18px_rgba(239,68,68,0.12)]'
-                : 'bg-red-500 text-white border-red-400 shadow-[0_0_18px_rgba(239,68,68,0.18)] hover:bg-red-400'
+                ? 'bg-zinc-900 border-zinc-700 text-zinc-200'
+                : 'bg-red-500 text-white border-red-400 hover:bg-red-400'
             }`}
-            style={
-              enabled
-                ? {
-                    backgroundColor: 'rgba(239, 68, 68, 0.15)',
-                    borderColor: 'rgba(239, 68, 68, 0.5)',
-                    color: 'rgb(252, 165, 165)',
-                  }
-                : {}
-            }
+
           >
             {enabled ? (
               <>
-                <Play size={12} className="fill-current animate-pulse text-red-500" />
+                <Play size={12} className="fill-current" />
                 Disable YouTube
               </>
             ) : (
@@ -784,16 +810,13 @@ export default function YouTubeControl({ url, playlistsData, enabled, mute, loop
               </>
             )}
           </button>
-        </div>
-      </div>
 
-      {/* Global Mute Toggle Card */}
-      <div className="grid grid-cols-2 gap-2">
         <button
           onClick={toggleLoop}
-          className={`flex items-center justify-between p-2.5 rounded-xl border transition-all duration-300 text-left cursor-pointer ${
+          aria-pressed={loop}
+          className={`inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-red-400 cursor-pointer ${
             loop
-              ? 'bg-red-500/5 border-red-500/20 text-red-500'
+              ? 'bg-zinc-900 border-zinc-700 text-zinc-200'
               : 'bg-zinc-950/20 border-zinc-900 text-zinc-400 hover:border-zinc-850'
           }`}
         >
@@ -802,18 +825,19 @@ export default function YouTubeControl({ url, playlistsData, enabled, mute, loop
           </span>
           <div className="shrink-0">
             {loop ? (
-              <ToggleRight className="w-6 h-6 text-red-500" />
+              <ToggleRight className="w-5 h-5 text-red-500" />
             ) : (
-              <ToggleLeft className="w-6 h-6 text-zinc-700" />
+              <ToggleLeft className="w-5 h-5 text-zinc-700" />
             )}
           </div>
         </button>
 
         <button
           onClick={toggleMute}
-          className={`flex items-center justify-between p-2.5 rounded-xl border transition-all duration-300 text-left cursor-pointer ${
+          aria-pressed={mute}
+          className={`inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-red-400 cursor-pointer ${
             mute
-              ? 'bg-red-500/5 border-red-500/20 text-red-500'
+              ? 'bg-zinc-900 border-zinc-700 text-zinc-200'
               : 'bg-zinc-950/20 border-zinc-900 text-zinc-400 hover:border-zinc-850'
           }`}
         >
@@ -822,12 +846,26 @@ export default function YouTubeControl({ url, playlistsData, enabled, mute, loop
           </span>
           <div className="shrink-0">
             {mute ? (
-              <ToggleRight className="w-6 h-6 text-red-500" />
+              <ToggleRight className="w-5 h-5 text-red-500" />
             ) : (
-              <ToggleLeft className="w-6 h-6 text-zinc-700" />
+              <ToggleLeft className="w-5 h-5 text-zinc-700" />
             )}
           </div>
         </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setNewPlaylistName('');
+            setShowCreatePlaylistModal(true);
+          }}
+          aria-label="Create New Playlist"
+          title="Create New Playlist"
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-red-500 text-white hover:bg-red-400 transition-colors focus-visible:outline-2 focus-visible:outline-red-400 cursor-pointer"
+        >
+          <FolderPlus size={16} />
+        </button>
+        </div>
       </div>
 
       {/* Playlists view or Links management view */}
@@ -864,35 +902,6 @@ export default function YouTubeControl({ url, playlistsData, enabled, mute, loop
               />
             ))}
           </div>
-
-          {/* Create Playlist Form */}
-          <div className="bg-zinc-950/20 border border-zinc-900 rounded-2xl p-4 space-y-3">
-            <h5 className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Create New Playlist</h5>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                placeholder="Enter playlist name..."
-                value={newPlaylistName}
-                onChange={(e) => setNewPlaylistName(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    handleCreatePlaylist(newPlaylistName);
-                    setNewPlaylistName('');
-                  }
-                }}
-                className="flex-1 bg-zinc-950/60 border border-zinc-850 rounded-xl px-3 py-2 text-xs text-white placeholder-zinc-700 outline-none focus:border-red-500/40 transition-colors"
-              />
-              <button
-                onClick={() => {
-                  handleCreatePlaylist(newPlaylistName);
-                  setNewPlaylistName('');
-                }}
-                className="flex items-center justify-center p-2 rounded-xl bg-red-500 text-white hover:bg-red-400 transition-colors cursor-pointer"
-              >
-                <FolderPlus size={16} />
-              </button>
-            </div>
-          </div>
         </div>
       ) : (
         /* Link Editor view for selected playlist */
@@ -901,6 +910,7 @@ export default function YouTubeControl({ url, playlistsData, enabled, mute, loop
             <div className="flex items-center gap-2">
               <button
                 onClick={() => setSelectedPlaylistId(null)}
+                aria-label="Back to YouTube playlists"
                 className="p-1.5 rounded-xl border border-zinc-800 bg-zinc-950/40 text-zinc-400 hover:text-white hover:border-zinc-750 transition-colors cursor-pointer"
               >
                 <ChevronLeft size={16} />
@@ -916,17 +926,10 @@ export default function YouTubeControl({ url, playlistsData, enabled, mute, loop
                 </div>
               </div>
             </div>
-            
-            <button
-              onClick={handleAddItem}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-500 text-white text-xs font-bold hover:bg-red-400 transition-all duration-200 cursor-pointer shadow-lg shrink-0 self-start sm:self-auto"
-            >
-              <Plus size={14} className="stroke-[3]" /> Add Stream Slot
-            </button>
           </div>
 
           {/* Grid of Slots */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 gap-3">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,260px),1fr))] gap-4">
             {items.map((item, index) => {
               const currentInput = inputValues[item.id] ?? item.url ?? '';
               const isModified = currentInput !== item.url;
@@ -943,79 +946,20 @@ export default function YouTubeControl({ url, playlistsData, enabled, mute, loop
               return (
                 <div 
                   key={item.id} 
-                  className={`relative aspect-square rounded-xl overflow-hidden bg-zinc-950 border shadow-lg flex flex-col justify-between transition-all duration-300 group ${
-                    isPlaying 
-                      ? 'border-red-500/40 shadow-red-500/5 ring-1 ring-red-500/30' 
-                      : 'border-zinc-900 hover:border-zinc-800'
+                  className={`relative min-w-0 rounded-xl overflow-hidden bg-zinc-950 border flex flex-col group ${
+                    isPlaying ? 'border-emerald-500/50' : 'border-zinc-800'
                   }`}
                 >
-                  {/* Thumbnail background image */}
+                  <div className="relative aspect-video overflow-hidden bg-black">
                   {videoId ? (
                     <img
                       src={`https://img.youtube.com/vi/${videoId}/mqdefault.jpg`}
                       alt={`Channel #${index + 1} preview`}
-                      className="absolute inset-0 w-full h-full object-cover opacity-35 group-hover:opacity-45 transition-opacity duration-300"
+                      className="absolute inset-0 h-full w-full object-cover"
                     />
                   ) : (
                     <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(239,68,68,0.03)_0%,transparent_70%)] opacity-80" />
                   )}
-
-                  {/* Top Bar Header Overlay */}
-                  <div className="absolute top-2 inset-x-2 flex items-center justify-between z-20 pointer-events-none">
-                    {/* Channel & Playing badge overlay */}
-                    <div className="flex items-center gap-1">
-                      <span className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-black/85 border border-zinc-850 text-[9px] font-bold text-red-550 font-mono tracking-wide shadow-md backdrop-blur-md">
-                        <span className={`w-1.5 h-1.5 rounded-full ${item.enabled && savedVideoId ? 'bg-emerald-500 animate-pulse' : 'bg-red-500'}`} />
-                        CH#{index + 1}
-                      </span>
-                      {isPlaying && (
-                        <span className="flex items-center gap-0.5 px-1 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-[8px] font-extrabold text-emerald-450 tracking-wider shadow-md backdrop-blur-md animate-pulse">
-                          <span className="w-1 h-1 rounded-full bg-emerald-400 animate-ping" />
-                          LIVE
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Actions Toolbar */}
-                    <div className="flex items-center gap-1 pointer-events-auto">
-                      {/* Play Now Button */}
-                      {item.enabled && savedVideoId && (
-                        <button
-                          onClick={() => handlePlayNow(item.id)}
-                          className={`p-1 rounded border transition-all duration-200 cursor-pointer shadow-md backdrop-blur-md active:scale-90 ${
-                            isPlaying
-                              ? 'bg-red-500 text-white border-red-500 hover:bg-red-400 font-bold'
-                              : 'bg-zinc-950/60 border-zinc-850 text-zinc-300 hover:text-red-500 hover:border-red-500/30'
-                          }`}
-                          title="Play Now"
-                        >
-                          <Play size={12} className={isPlaying ? 'fill-current' : ''} />
-                        </button>
-                      )}
-
-                      {/* Play/Stop Power Button */}
-                      <button
-                        onClick={() => handleToggleEnabled(item.id)}
-                        className={`p-1 rounded border transition-all duration-200 cursor-pointer shadow-md backdrop-blur-md active:scale-90 ${
-                          item.enabled 
-                            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20' 
-                            : 'bg-red-500/10 border-red-500/30 text-red-400 hover:bg-red-500/20'
-                        }`}
-                        title={item.enabled ? "Stop Stream" : "Start Stream"}
-                      >
-                        <Power size={12} className="stroke-[2.5]" />
-                      </button>
-
-                      {/* Delete button */}
-                      <button
-                        onClick={() => handleDeleteItem(item.id)}
-                        className="p-1 rounded border border-zinc-850 bg-black/60 text-zinc-450 hover:text-red-450 hover:border-red-500/30 transition-all duration-200 cursor-pointer shadow-md backdrop-blur-md active:scale-90"
-                        title="Delete Stream Slot"
-                      >
-                        <Trash2 size={12} />
-                      </button>
-                    </div>
-                  </div>
 
                   {/* Central status notification overlays */}
                   {!item.enabled ? (
@@ -1038,10 +982,24 @@ export default function YouTubeControl({ url, playlistsData, enabled, mute, loop
                     </div>
                   ) : null}
 
-                  {/* Bottom input form overlay */}
-                  <div className="absolute bottom-2 inset-x-2 z-20 flex gap-1">
-                    <div className="relative flex-1">
-                      <div className="absolute inset-y-0 left-0 pl-1.5 flex items-center pointer-events-none text-zinc-550">
+                  </div>
+                  {/* Single-row footer: badge, link input, save, delete */}
+                  <div className="flex items-center gap-1.5 p-2.5">
+                    <div className="flex shrink-0 items-center gap-1">
+                      <span className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-black/85 border border-zinc-850 text-[9px] font-bold text-red-550 font-mono tracking-wide shadow-md">
+                        <span className={`w-1.5 h-1.5 rounded-full ${item.enabled && savedVideoId ? 'bg-emerald-500 animate-pulse' : 'bg-red-500'}`} />
+                        #{index + 1}
+                      </span>
+                      {isPlaying && (
+                        <span className="flex items-center gap-0.5 px-1 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-[8px] font-extrabold text-emerald-450 tracking-wider shadow-md animate-pulse">
+                          <span className="w-1 h-1 rounded-full bg-emerald-400 animate-ping" />
+                          LIVE
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="relative min-w-0 flex-1">
+                      <div className="absolute inset-y-0 left-0 pl-2 flex items-center pointer-events-none text-zinc-600">
                         <Link2 size={11} />
                       </div>
                       <input
@@ -1059,15 +1017,17 @@ export default function YouTubeControl({ url, playlistsData, enabled, mute, loop
                             e.currentTarget.blur();
                           }
                         }}
-                        placeholder="Paste URL..."
-                        className="w-full pl-6 pr-1.5 py-1 text-[10px] bg-black/90 border border-zinc-850/80 rounded-md text-white placeholder-zinc-700 focus:outline-none focus:border-red-500/40 focus:ring-1 focus:ring-red-500/40 transition-all duration-300 shadow-inner backdrop-blur-md"
+                        aria-label={`YouTube URL for slot ${index + 1}`}
+                        placeholder="Paste YouTube URL"
+                        className="w-full pl-6 pr-2 py-1.5 text-[11px] bg-zinc-950/40 border border-zinc-900 rounded-md text-zinc-400 placeholder-zinc-700 focus:text-white focus:bg-black/70 focus:outline-none focus:border-red-500/40 focus:ring-1 focus:ring-red-500/40 transition-all duration-200"
                         title={item.title || currentInput}
                       />
                     </div>
+
                     <button
                       onClick={() => handleSaveItem(item.id)}
                       disabled={!isModified}
-                      className={`flex items-center justify-center p-1 rounded-md transition-all duration-200 cursor-pointer active:scale-90 ${
+                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors cursor-pointer ${
                         isModified
                           ? item.url === ''
                             ? 'bg-red-500 text-white hover:bg-red-400 shadow-lg shadow-red-500/10'
@@ -1081,6 +1041,14 @@ export default function YouTubeControl({ url, playlistsData, enabled, mute, loop
                       ) : (
                         <Check size={11} className="stroke-[3]" />
                       )}
+                    </button>
+
+                    <button
+                      onClick={() => handleDeleteItem(item.id)}
+                      className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-zinc-800 text-zinc-400 hover:text-red-400 transition-colors cursor-pointer"
+                      title="Delete Stream Slot"
+                    >
+                      <Trash2 size={12} />
                     </button>
                   </div>
 
@@ -1097,20 +1065,69 @@ export default function YouTubeControl({ url, playlistsData, enabled, mute, loop
               );
             })}
             
-            {/* "Add Stream Slot" grid card placeholder */}
-            <button
-              onClick={handleAddItem}
-              className="relative aspect-square rounded-xl bg-zinc-950/20 border border-zinc-900 border-dashed hover:border-red-500/40 hover:bg-red-500/[0.02] transition-all duration-300 flex flex-col items-center justify-center gap-1 p-2 group cursor-pointer"
-            >
-              <div className="p-1 rounded-full bg-zinc-900/60 border border-zinc-850 text-zinc-550 group-hover:text-red-500 group-hover:border-red-500/30 group-hover:scale-105 transition-all duration-300 shadow-md">
-                <Plus size={12} className="stroke-[2.5]" />
-              </div>
-              <div className="text-center">
-                <span className="text-[10px] font-bold text-zinc-400 group-hover:text-red-500 transition-colors duration-300">
-                  Add Slot
-                </span>
-              </div>
-            </button>
+
+          </div>
+        </div>
+      )}
+
+      {/* Create Playlist Popup */}
+      {showCreatePlaylistModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md"
+          onClick={() => setShowCreatePlaylistModal(false)}
+        >
+          <div
+            className="glass-panel rounded-3xl p-6 border border-zinc-800/80 max-w-sm w-full mx-4 shadow-2xl space-y-5 relative overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="absolute -top-12 -right-12 w-24 h-24 rounded-full bg-red-500/10 blur-xl pointer-events-none" />
+
+            <h3 className="text-base font-bold text-white flex items-center gap-2">
+              <span className="p-1.5 rounded-lg bg-red-500/10 text-red-500 border border-red-500/20">
+                <FolderPlus size={16} />
+              </span>
+              Create New Playlist
+            </h3>
+
+            <input
+              type="text"
+              autoFocus
+              placeholder="Enter playlist name..."
+              value={newPlaylistName}
+              onChange={(e) => setNewPlaylistName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && newPlaylistName.trim()) {
+                  handleCreatePlaylist(newPlaylistName);
+                  setNewPlaylistName('');
+                  setShowCreatePlaylistModal(false);
+                } else if (e.key === 'Escape') {
+                  setShowCreatePlaylistModal(false);
+                }
+              }}
+              className="w-full bg-zinc-950/80 border border-zinc-800 rounded-xl px-3 py-2.5 text-xs text-white placeholder-zinc-600 outline-none focus:border-red-500/50 transition-colors"
+            />
+
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-zinc-900/60">
+              <button
+                type="button"
+                onClick={() => setShowCreatePlaylistModal(false)}
+                className="px-4 py-2 rounded-xl border border-zinc-900 bg-zinc-950/40 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-all font-medium text-[11px] uppercase tracking-wider cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!newPlaylistName.trim()}
+                onClick={() => {
+                  handleCreatePlaylist(newPlaylistName);
+                  setNewPlaylistName('');
+                  setShowCreatePlaylistModal(false);
+                }}
+                className="px-4 py-2 rounded-xl bg-red-500 text-white hover:bg-red-400 disabled:opacity-40 disabled:cursor-not-allowed transition-all font-bold text-[11px] uppercase tracking-wider cursor-pointer"
+              >
+                Create
+              </button>
+            </div>
           </div>
         </div>
       )}
