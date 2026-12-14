@@ -31,18 +31,16 @@ class ScreenRepository {
   }
 
   Future<PublishedScreen> fetch() async {
-    final values = await Future.wait(
-      ['layout', 'settings', 'playlists', 'media'].map(_get),
-    );
-    final layout = object(values[0]);
+    final bundle = object(await _get('screen-bundle'));
+    final layout = object(bundle['layout']);
     if (layout['config'] is! Json) {
       throw const FormatException('Invalid published screen');
     }
     return PublishedScreen(
       layout: layout,
-      settings: object(values[1]),
-      playlists: objects(values[2]),
-      assets: objects(values[3]),
+      settings: object(bundle['settings']),
+      playlists: objects(bundle['playlists']),
+      assets: objects(bundle['media']),
       origin: origin,
     );
   }

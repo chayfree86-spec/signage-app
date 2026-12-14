@@ -124,6 +124,55 @@ function mediaUrl(string $name): string
     return '/api/index.php?action=file&name=' . rawurlencode($name);
 }
 
+function screenBundleCachePath(): string
+{
+    return uploadDir() . '/screen-bundle-cache.json';
+}
+
+function invalidateScreenBundleCache(): void
+{
+    $path = screenBundleCachePath();
+    if (is_file($path)) {
+        @unlink($path);
+    }
+}
+
+function readScreenBundle(): array
+{
+    $path = screenBundleCachePath();
+    $now = time();
+    if (is_file($path) && ($now - (int) @filemtime($path)) < 60) {
+        $raw = @file_get_contents($path);
+        if (is_string($raw) && $raw !== '') {
+            $cached = json_decode($raw, true);
+            if (is_array($cached) && isset($cached['layout']['config'])) {
+                $config = &$cached['layout']['config'];
+                if (isset($config['playerNavigation']['expiresAt']) && (int) $config['playerNavigation']['expiresAt'] <= $now) {
+                    unset($config['playerNavigation']);
+                }
+                if (isset($config['playerAppLaunch']['expiresAt']) && (int) $config['playerAppLaunch']['expiresAt'] <= $now) {
+                    unset($config['playerAppLaunch']);
+                }
+                return $cached;
+            }
+        }
+    }
+    $bundle = [
+        'layout' => layoutRow(),
+        'settings' => relSettingsJson(),
+        'playlists' => relPlaylistsJson(),
+        'media' => relMediaList(),
+    ];
+    $dir = uploadDir();
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0750, true);
+    }
+    if (is_dir($dir)) {
+        @file_put_contents($path, json_encode($bundle, JSON_UNESCAPED_SLASHES), LOCK_EX);
+    }
+    return $bundle;
+}
+
 function mediaRecord(array $row): array
 {
     return [
@@ -328,6 +377,7 @@ try {
     }
 
     if ($method === 'GET') {
+        if ($action === 'screen-bundle') respond(readScreenBundle());
         if ($action === 'layout') respond(layoutRow());
         if ($action === 'settings') respond(relSettingsJson());
         if ($action === 'playlists') respond(relPlaylistsJson());
@@ -339,6 +389,9 @@ try {
         fail(404, 'Unknown endpoint.');
     }
     if ($method !== 'POST') fail(405, 'Method not allowed.');
+    if (!in_array($action, ['login', 'logout'], true)) {
+        invalidateScreenBundleCache();
+    }
     if ($action === 'apk-upload') {
         $otaToken = getenv('SIGNAGE_OTA_TOKEN') ?: '';
         $providedToken = (string) ($_SERVER['HTTP_X_OTA_TOKEN'] ?? '');

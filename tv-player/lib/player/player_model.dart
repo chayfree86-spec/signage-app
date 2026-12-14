@@ -12,6 +12,8 @@ class PlayerModel extends ChangeNotifier {
 
   PublishedScreen? _published;
   DateTime? _lastContact;
+  DateTime? _lastReportAt;
+  String? _lastReportSignature;
   Timer? _poller;
   Timer? _ticker;
   bool _polling = false;
@@ -46,7 +48,7 @@ class PlayerModel extends ChangeNotifier {
     notifyListeners();
     unawaited(refresh());
     _poller = Timer.periodic(
-      const Duration(seconds: 4),
+      const Duration(seconds: 12),
       (_) => unawaited(refresh()),
     );
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _apply());
@@ -79,7 +81,7 @@ class PlayerModel extends ChangeNotifier {
     final now = DateTime.now();
     online =
         _lastContact != null &&
-        now.difference(_lastContact!) < const Duration(seconds: 12);
+        now.difference(_lastContact!) < const Duration(seconds: 35);
     final current = _published?.resolve(now);
     program = current != null && _programKey(current) == _failedStream
         ? ScreenProgram(current.revision, [
@@ -114,6 +116,14 @@ class PlayerModel extends ChangeNotifier {
   Future<void> _report() async {
     final current = program;
     if (!online || current == null || _disposed || _reporting) return;
+    final now = DateTime.now();
+    final trackIds = current.panes
+        .map((pane) => _tracks[pane.region]?['trackId'])
+        .join('|');
+    final signature = '${current.revision}:$trackIds';
+    final due = _lastReportAt == null ||
+        now.difference(_lastReportAt!) >= const Duration(seconds: 24);
+    if (!due && signature == _lastReportSignature) return;
     _reporting = true;
     try {
       await _repository.report({
@@ -133,6 +143,8 @@ class PlayerModel extends ChangeNotifier {
             .whereType<Json>()
             .toList(),
       });
+      _lastReportAt = DateTime.now();
+      _lastReportSignature = signature;
     } catch (_) {
       // Reporting does not control playback.
     } finally {
