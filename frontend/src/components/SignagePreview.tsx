@@ -1,5 +1,6 @@
 import { usePlaybackSample } from '@/lib/ScreenPlaybackStatus';
 import { getSlideTransitionStyle } from '@/lib/transitions';
+import MenuBoardPreview from './MenuBoardPreview';
 import chaupalTvIcon from '@/assets/chaupal-tv-icon.png';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
@@ -886,15 +887,7 @@ export default function SignagePreview({
                     />
                   )
                 ) : item.type === 'menu' || item.id.startsWith('menu-') ? (
-                  <div className="grid h-full w-full place-items-center bg-gradient-to-br from-amber-950/60 via-zinc-950 to-black p-6 text-center">
-                    <div className="space-y-2">
-                      <span className="inline-block rounded-full border border-yellow-500/40 bg-yellow-500/10 px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-yellow-400">
-                        Live Website Menu
-                      </span>
-                      <p className="text-sm font-bold text-white">{item.name}</p>
-                      <p className="text-[11px] text-zinc-400 break-all">{item.url}</p>
-                    </div>
-                  </div>
+                  <MenuBoardPreview apiBaseUrl={item.url} title={item.name} />
                 ) : (
                   // Images are rendered at all times to pre-load and cache inside the DOM.
                   // This guarantees zero screen flash or loading delay when shifting slides!

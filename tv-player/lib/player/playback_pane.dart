@@ -577,6 +577,10 @@ class _PlaybackPaneState extends State<PlaybackPane> {
         apiBaseUrl: track.source,
         title: track.title,
         paused: widget.pane.paused,
+        transitionStyle: track.transitionStyle,
+        transitionDurationMs: track.transitionDurationMs,
+        transitionBuilder: (child, animation) =>
+            buildSignageSlideTransition(child, animation, track.transitionStyle),
       ),
       TrackKind.image => Image(
         image: tvImageProvider(context, NetworkImage(track.source)),
@@ -609,7 +613,7 @@ class _PlaybackPaneState extends State<PlaybackPane> {
             duration: transitionDuration,
             switchInCurve: Curves.easeOutCubic,
             switchOutCurve: Curves.easeInCubic,
-            transitionBuilder: (child, animation) => _buildSlideTransition(
+            transitionBuilder: (child, animation) => buildSignageSlideTransition(
               child,
               child.key is _ImageSlideKey
                   ? _ImageEntranceAnimation(animation)
@@ -650,11 +654,13 @@ class _PlaybackPaneState extends State<PlaybackPane> {
     );
   }
 
-  Widget _buildSlideTransition(
-    Widget child,
-    Animation<double> animation,
-    String style,
-  ) {
+}
+
+Widget buildSignageSlideTransition(
+  Widget child,
+  Animation<double> animation,
+  String style,
+) {
     switch (style) {
       case 'none':
         return child;
@@ -836,7 +842,6 @@ class _PlaybackPaneState extends State<PlaybackPane> {
           ),
         );
     }
-  }
 }
 
 class _ImageSlideKey extends ValueKey<String> {

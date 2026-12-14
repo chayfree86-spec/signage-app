@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import YouTube, { type YouTubePlayer } from 'react-youtube';
 import type { PlaybackReport, PlaybackTrack } from '@/lib/ScreenPlaybackStatus';
 import type { PlaybackRegion } from '@/lib/screenLayout';
+import MenuBoardPreview from './MenuBoardPreview';
 
 function targetSeconds(track: PlaybackTrack, sampledAt: number) {
   return track.seconds + (track.state === 'playing' ? Math.max(0, Date.now() - sampledAt) / 1000 : 0);
@@ -142,12 +143,7 @@ export default function TvPlaybackPreview({ report, sampledAt, fallbackUrl, spli
         {track?.kind === 'image' && url && <ImageMirror url={url} title={track.title} style={style} />}
         {track && (track.kind === 'video' || track.kind === 'hls') && url && <VideoMirror key={url} track={track} sampledAt={sampledAt} url={url} style={style} />}
         {track?.kind === 'menu' && (
-          <div className="grid h-full place-items-center bg-gradient-to-br from-amber-950/60 via-zinc-950 to-black p-4 text-center">
-            <div className="space-y-1">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-yellow-400">Live Website Menu</p>
-              <p className="text-xs font-semibold text-white">{track.title}</p>
-            </div>
-          </div>
+          <MenuBoardPreview apiBaseUrl={track.media ?? 'https://posapi-v2.chaychaupal.com/api'} title={track.title} />
         )}
           {(!track || (!youtube && !url && track.kind !== 'menu')) && <div className="grid h-full place-items-center p-3 text-xs text-zinc-400">{track?.title ?? 'Waiting for TV playback'}</div>}
         </div>

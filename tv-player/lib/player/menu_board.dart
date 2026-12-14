@@ -28,17 +28,33 @@ class _MenuCacheEntry {
   final DateTime fetchedAt;
 }
 
+List<MenuBoardItem> parseMenuBoardItems({
+  required Object? catDecoded,
+  required Object? itemDecoded,
+  required String origin,
+}) => _MenuBoardWidgetState.parseMenuItems(
+  catDecoded: catDecoded,
+  itemDecoded: itemDecoded,
+  origin: origin,
+);
+
 class MenuBoardWidget extends StatefulWidget {
   const MenuBoardWidget({
     super.key,
     required this.apiBaseUrl,
     required this.title,
     required this.paused,
+    this.transitionStyle = 'fade-scale',
+    this.transitionDurationMs = 500,
+    this.transitionBuilder,
   });
 
   final String apiBaseUrl;
   final String title;
   final bool paused;
+  final String transitionStyle;
+  final int transitionDurationMs;
+  final AnimatedSwitcherTransitionBuilder? transitionBuilder;
 
   @override
   State<MenuBoardWidget> createState() => _MenuBoardWidgetState();
@@ -47,47 +63,82 @@ class MenuBoardWidget extends StatefulWidget {
 class _MenuBoardWidgetState extends State<MenuBoardWidget> {
   static final Map<String, _MenuCacheEntry> _cache = {};
   static const _cacheTtl = Duration(minutes: 5);
-  static const _itemsPerPage = 6;
+  static const _slideInterval = Duration(seconds: 6);
 
   List<MenuBoardItem> _items = const [];
   bool _loading = true;
   String? _error;
-  int _pageIndex = 0;
-  Timer? _pageTimer;
+  int _itemIndex = 0;
+  bool _advancing = false;
+  Timer? _slideTimer;
 
   @override
   void initState() {
     super.initState();
     _loadMenu();
-    _startPaging();
+    _startCycling();
   }
 
   @override
   void didUpdateWidget(covariant MenuBoardWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.apiBaseUrl != widget.apiBaseUrl) {
-      _pageIndex = 0;
+      _itemIndex = 0;
       _loadMenu();
     }
     if (oldWidget.paused != widget.paused) {
       if (widget.paused) {
-        _pageTimer?.cancel();
+        _slideTimer?.cancel();
       } else {
-        _startPaging();
+        _startCycling();
       }
     }
   }
 
-  void _startPaging() {
-    _pageTimer?.cancel();
+  void _startCycling() {
+    _slideTimer?.cancel();
     if (widget.paused) return;
-    _pageTimer = Timer.periodic(const Duration(seconds: 6), (_) {
-      if (!mounted || _items.length <= _itemsPerPage) return;
-      final pageCount = (_items.length / _itemsPerPage).ceil();
-      setState(() {
-        _pageIndex = (_pageIndex + 1) % pageCount;
-      });
+    _slideTimer = Timer.periodic(_slideInterval, (_) {
+      unawaited(_advanceToNext());
     });
+  }
+
+  Future<void> _advanceToNext() async {
+    if (!mounted || _items.length <= 1 || _advancing) return;
+    _advancing = true;
+    try {
+      final nextIndex = (_itemIndex + 1) % _items.length;
+      final nextItem = _items[nextIndex];
+      if (nextItem.imageUrl.isNotEmpty) {
+        try {
+          await precacheImage(
+            NetworkImage(nextItem.imageUrl),
+            context,
+          ).timeout(const Duration(seconds: 8));
+        } catch (_) {
+          // If network fails, skip to the following item on next tick instead of flashing black.
+          if (mounted) {
+            _itemIndex = nextIndex;
+          }
+          return;
+        }
+      }
+      if (!mounted || widget.paused) return;
+      setState(() {
+        _itemIndex = nextIndex;
+      });
+      _precacheNext();
+    } finally {
+      _advancing = false;
+    }
+  }
+
+  void _precacheNext() {
+    if (!mounted || _items.length <= 1) return;
+    final nextItem = _items[(_itemIndex + 1) % _items.length];
+    if (nextItem.imageUrl.isNotEmpty) {
+      unawaited(precacheImage(NetworkImage(nextItem.imageUrl), context).catchError((_) {}));
+    }
   }
 
   Future<void> _loadMenu() async {
@@ -126,60 +177,29 @@ class _MenuBoardWidgetState extends State<MenuBoardWidget> {
 
       final catDecoded = jsonDecode(results[0].body);
       final itemDecoded = jsonDecode(results[1].body);
-      final catRows = _extractList(catDecoded);
-      final itemRows = _extractList(itemDecoded);
-
-      final categoryNames = <int, String>{};
-      for (final row in catRows) {
-        final id = (row['id'] as num?)?.toInt();
-        final name = row['name']?.toString().trim() ?? '';
-        if (id != null && name.isNotEmpty) {
-          categoryNames[id] = name;
-        }
-      }
-
-      final parsed = <MenuBoardItem>[];
-      for (final row in itemRows) {
-        final available = row['is_available'];
-        if (available == false || available == 0 || available == '0') continue;
-        final id = (row['id'] as num?)?.toInt() ?? parsed.length;
-        final name = row['name']?.toString().trim() ?? '';
-        if (name.isEmpty) continue;
-        final price = double.tryParse(row['price']?.toString() ?? '0') ?? 0;
-        final catId = (row['category_id'] as num?)?.toInt();
-        final catName =
-            row['category_name']?.toString().trim().isNotEmpty == true
-            ? row['category_name'].toString().trim()
-            : (categoryNames[catId] ?? 'Specials');
-
-        // Prefer 9:16 portrait image (image_mobile), fallback to 16:9 (image_website), then default image.
-        final portrait = _resolveImageUrl(row['image_mobile'], origin);
-        final landscape = _resolveImageUrl(row['image_website'], origin);
-        final fallback = _resolveImageUrl(row['image'], origin);
-        final chosen = portrait.isNotEmpty
-            ? portrait
-            : (landscape.isNotEmpty ? landscape : fallback);
-
-        parsed.add(
-          MenuBoardItem(
-            id: id,
-            name: name,
-            price: price,
-            categoryName: catName,
-            imageUrl: chosen,
-            isPortraitImage: portrait.isNotEmpty,
-          ),
-        );
-      }
+      final parsed = parseMenuItems(
+        catDecoded: catDecoded,
+        itemDecoded: itemDecoded,
+        origin: origin,
+      );
 
       _cache[base] = _MenuCacheEntry(parsed, DateTime.now());
+      if (parsed.isNotEmpty && parsed.first.imageUrl.isNotEmpty && mounted) {
+        try {
+          await precacheImage(
+            NetworkImage(parsed.first.imageUrl),
+            context,
+          ).timeout(const Duration(seconds: 8));
+        } catch (_) {}
+      }
       if (!mounted) return;
       setState(() {
         _items = parsed;
         _loading = false;
         _error = null;
-        _pageIndex = 0;
+        if (_itemIndex >= parsed.length) _itemIndex = 0;
       });
+      _precacheNext();
     } catch (e) {
       if (!mounted) return;
       if (_items.isEmpty) {
@@ -189,6 +209,59 @@ class _MenuBoardWidgetState extends State<MenuBoardWidget> {
         });
       }
     }
+  }
+
+  static List<MenuBoardItem> parseMenuItems({
+    required Object? catDecoded,
+    required Object? itemDecoded,
+    required String origin,
+  }) {
+    final catRows = _extractList(catDecoded);
+    final itemRows = _extractList(itemDecoded);
+
+    final categoryNames = <int, String>{};
+    for (final row in catRows) {
+      final id = (row['id'] as num?)?.toInt();
+      final name = row['name']?.toString().trim() ?? '';
+      if (id != null && name.isNotEmpty) {
+        categoryNames[id] = name;
+      }
+    }
+
+    final parsed = <MenuBoardItem>[];
+    for (final row in itemRows) {
+      final available = row['is_available'];
+      if (available == false || available == 0 || available == '0') continue;
+      final id = (row['id'] as num?)?.toInt() ?? parsed.length;
+      final name = row['name']?.toString().trim() ?? '';
+      if (name.isEmpty) continue;
+      final price = double.tryParse(row['price']?.toString() ?? '0') ?? 0;
+      final catId = (row['category_id'] as num?)?.toInt();
+      final catName =
+          row['category_name']?.toString().trim().isNotEmpty == true
+          ? row['category_name'].toString().trim()
+          : (categoryNames[catId] ?? 'Specials');
+
+      // Prefer 9:16 portrait image (image_mobile), fallback to 16:9 (image_website), then default image.
+      final portrait = _resolveImageUrl(row['image_mobile'], origin);
+      final landscape = _resolveImageUrl(row['image_website'], origin);
+      final fallback = _resolveImageUrl(row['image'], origin);
+      final chosen = portrait.isNotEmpty
+          ? portrait
+          : (landscape.isNotEmpty ? landscape : fallback);
+
+      parsed.add(
+        MenuBoardItem(
+          id: id,
+          name: name,
+          price: price,
+          categoryName: catName,
+          imageUrl: chosen,
+          isPortraitImage: portrait.isNotEmpty,
+        ),
+      );
+    }
+    return parsed;
   }
 
   static List<Map<String, dynamic>> _extractList(Object? decoded) {
@@ -230,91 +303,63 @@ class _MenuBoardWidgetState extends State<MenuBoardWidget> {
 
   @override
   void dispose() {
-    _pageTimer?.cancel();
+    _slideTimer?.cancel();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
-      color: const Color(0xFF140C08),
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Text(
-                      widget.title.toUpperCase(),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Color(0xFFFACC15),
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.5,
-                      ),
-                    ),
-                  ),
-                  if (_items.length > _itemsPerPage)
-                    Text(
-                      '${_pageIndex + 1} / ${(_items.length / _itemsPerPage).ceil()}',
-                      style: const TextStyle(
-                        color: Color(0xFFE7D6C1),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Expanded(child: _buildBody()),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildBody() {
     if (_loading) {
-      return const Center(
-        child: CircularProgressIndicator(color: Color(0xFFFACC15)),
+      return const ColoredBox(
+        color: Color(0xFF140C08),
+        child: Center(
+          child: CircularProgressIndicator(color: Color(0xFFFACC15)),
+        ),
       );
     }
     if (_error != null || _items.isEmpty) {
-      return Center(
-        child: Text(
-          _error ?? 'No menu items available',
-          style: const TextStyle(color: Colors.white70, fontSize: 14),
+      return ColoredBox(
+        color: const Color(0xFF140C08),
+        child: Center(
+          child: Text(
+            _error ?? 'No menu items available',
+            style: const TextStyle(color: Colors.white70, fontSize: 16),
+          ),
         ),
       );
     }
 
-    final start = (_pageIndex * _itemsPerPage).clamp(0, _items.length);
-    final end = (start + _itemsPerPage).clamp(0, _items.length);
-    final visible = _items.sublist(start, end);
+    final item = _items[_itemIndex % _items.length];
+    final duration = widget.transitionStyle == 'none'
+        ? Duration.zero
+        : Duration(milliseconds: widget.transitionDurationMs);
 
-    return GridView.builder(
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        mainAxisSpacing: 12,
-        crossAxisSpacing: 12,
-        childAspectRatio: 0.72,
+    return ColoredBox(
+      color: Colors.black,
+      child: AnimatedSwitcher(
+        duration: duration,
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        transitionBuilder:
+            widget.transitionBuilder ??
+            (child, animation) => FadeTransition(
+              opacity: animation,
+              child: ScaleTransition(
+                scale: Tween<double>(begin: 0.95, end: 1).animate(animation),
+                child: child,
+              ),
+            ),
+        child: _FullscreenMenuItemSlide(
+          key: ValueKey('menu-item:${item.id}:${item.imageUrl}'),
+          item: item,
+        ),
       ),
-      itemCount: visible.length,
-      itemBuilder: (context, index) => _MenuCard(item: visible[index]),
     );
   }
 }
 
-class _MenuCard extends StatelessWidget {
-  const _MenuCard({required this.item});
+class _FullscreenMenuItemSlide extends StatelessWidget {
+  const _FullscreenMenuItemSlide({super.key, required this.item});
 
   final MenuBoardItem item;
 
@@ -324,77 +369,114 @@ class _MenuCard extends StatelessWidget {
         ? '₹${item.price.toInt()}'
         : '₹${item.price.toStringAsFixed(2)}';
 
-    return Container(
-      decoration: BoxDecoration(
-        color: const Color(0xFF1F140E),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0x33FACC15)),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: item.imageUrl.isNotEmpty
-                ? Image.network(
-                    item.imageUrl,
-                    fit: item.isPortraitImage ? BoxFit.cover : BoxFit.contain,
-                    errorBuilder: (context, error, stack) => const Center(
-                      child: Icon(Icons.restaurant_menu, color: Color(0xFFFACC15), size: 32),
-                    ),
-                  )
-                : const Center(
-                    child: Icon(Icons.restaurant_menu, color: Color(0xFFFACC15), size: 32),
-                  ),
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (item.imageUrl.isNotEmpty)
+          Image.network(
+            item.imageUrl,
+            fit: BoxFit.cover,
+            errorBuilder: (context, error, stack) => const Center(
+              child: Icon(
+                Icons.restaurant_menu,
+                color: Color(0xFFFACC15),
+                size: 56,
+              ),
+            ),
+          )
+        else
+          const ColoredBox(
+            color: Color(0xFF140C08),
+            child: Center(
+              child: Icon(
+                Icons.restaurant_menu,
+                color: Color(0xFFFACC15),
+                size: 56,
+              ),
+            ),
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(20, 48, 20, 34),
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Colors.transparent, Colors.black87, Colors.black],
+              ),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Text(
-                  item.categoryName.toUpperCase(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Color(0xFFC48A5A),
-                    fontSize: 9,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.8,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        item.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Color(0xFFFAF6F0),
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0x33FACC15),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: const Color(0x66FACC15)),
+                        ),
+                        child: Text(
+                          item.categoryName.toUpperCase(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xFFFACC15),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.1,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      priceText,
-                      style: const TextStyle(
-                        color: Color(0xFFFACC15),
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
+                      const SizedBox(height: 8),
+                      Text(
+                        item.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 24,
+                          fontWeight: FontWeight.w800,
+                          height: 1.15,
+                        ),
                       ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFACC15),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Text(
+                    priceText,
+                    style: const TextStyle(
+                      color: Colors.black,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w900,
                     ),
-                  ],
+                  ),
                 ),
               ],
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
