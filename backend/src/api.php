@@ -10,8 +10,9 @@ ini_set('display_errors', '0');
 $configPath = getenv('SIGNAGE_ENV_FILE') ?: '';
 if ($configPath === '' || !is_readable($configPath)) {
     foreach ([
-        dirname(__DIR__) . '/.env',
+        dirname(__DIR__, 4) . '/backend/.env',
         dirname(__DIR__, 3) . '/backend/.env',
+        dirname(__DIR__) . '/.env',
         dirname(__DIR__, 4) . '/signage.env',
     ] as $candidate) {
         if (is_readable($candidate)) {
