@@ -293,7 +293,8 @@ function relLaunchPlayerApp(string $packageName, string $appName = ''): array
         $status = $pdo->query('SELECT report FROM screen_playback WHERE id = 1
             AND updated_at > UTC_TIMESTAMP() - INTERVAL 35 SECOND')->fetchColumn();
         $player = $status === false ? [] : json_decode($status, true, 512, JSON_THROW_ON_ERROR);
-        if (($player['source'] ?? null) !== 'android' || ($player['launcherReady'] ?? true) !== true) {
+        if (($player['source'] ?? null) !== 'android') $player = [];
+        if (($player['launcherReady'] ?? true) !== true) {
             $pdo->rollBack();
             fail(409, 'Open Chay Signage TV on the television before launching an app.');
         }

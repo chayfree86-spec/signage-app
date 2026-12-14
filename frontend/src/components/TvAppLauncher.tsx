@@ -130,7 +130,7 @@ export default function TvAppLauncher() {
   const tvStatus = useTVPlayback(true);
   const tv = tvStatus?.report?.source === 'android' &&
     Date.now() - tvStatus.sampledAt < TV_PLAYBACK_FRESH_MS ? tvStatus.report : null;
-  const tvReady = Boolean(tv && tv.launcherReady !== false);
+  const tvReady = tv?.launcherReady !== false;
   const launchResult = tv?.appLaunchResult;
 
   useEffect(() => {
@@ -221,7 +221,9 @@ export default function TvAppLauncher() {
 
       {!bridgeReady && (
         <p role="status" className="rounded-xl border border-yellow-500/20 bg-yellow-500/5 px-3 py-2 text-xs text-yellow-300/90">
-          {tvReady ? 'Choose an installed app to open it on the TV.' : 'Open Chay Signage TV on the television to enable remote app launch.'}
+          {tv?.launcherReady === true
+            ? 'Choose an installed app to open it on the TV.'
+            : 'Open Chay Signage TV on the television before launching an app.'}
         </p>
       )}
 
