@@ -41,6 +41,9 @@ signage-app-*.json
 credentials*.json
 
 # tv app build output and local signing key
+tv-player/android/key.properties
+*.jks
+*.keystore
 
 /backend/storage/
 # Deployed copy of uploaded media inside dist (git auto-deploy target).
