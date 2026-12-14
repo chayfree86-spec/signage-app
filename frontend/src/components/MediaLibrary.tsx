@@ -128,7 +128,7 @@ export default function MediaLibrary({ assets, playlists, reload }: Props) {
   async function remove(asset: MediaItem) {
     const names = playlists.filter(playlist => playlist.items.some(item => item.id === asset.id)).map(playlist => playlist.name);
     const impact = names.length ? ` It will also be removed from: ${names.join(', ')}.` : '';
-    if (!window.confirm(`Remove "${asset.name}" from the media library?${impact}`)) return;
+    if (!window.confirm(`Permanently delete "${asset.name}" from the media library and server?${impact}`)) return;
     setError('');
     setDeleting(asset.id);
     try {

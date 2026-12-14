@@ -210,6 +210,24 @@ const MIME_EXTENSIONS = [
     'video/mp4' => 'mp4', 'video/webm' => 'webm', 'video/quicktime' => 'mov',
 ];
 
+const MEDIA_FILENAME_PATTERN = '/^[a-f0-9]{64}\.(jpg|png|webp|gif|mp4|webm|mov)$/D';
+
+function withMediaWriteLock(callable $write): mixed
+{
+    $pdo = db();
+    $key = hash('sha256', 'signage-media:' . config('DB_NAME'));
+    $lock = $pdo->prepare('SELECT GET_LOCK(?, 10)');
+    $lock->execute([$key]);
+    if ((int) $lock->fetchColumn() !== 1) {
+        throw new RuntimeException('The media library is busy.');
+    }
+    try {
+        return $write();
+    } finally {
+        $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([$key]);
+    }
+}
+
 function upload(bool $fallback): array
 {
     $file = $_FILES['file'] ?? null;
@@ -226,19 +244,70 @@ function upload(bool $fallback): array
     $hash = hash_file('sha256', $tmp);
     $name = ($fallback ? 'fallback-' : '') . $hash . '.' . $ext;
     $dir = uploadDir();
-    if (!is_dir($dir) && !mkdir($dir, 0750, true) && !is_dir($dir)) fail(503, 'The upload directory is unavailable.');
+    if (!is_dir($dir) && !@mkdir($dir, 0750, true) && !is_dir($dir)) fail(503, 'The upload directory is unavailable.');
     $destination = $dir . '/' . $name;
-    if (!is_file($destination) && !move_uploaded_file($tmp, $destination)) fail(503, 'Could not store this file.');
-    if ($fallback) return ['path' => $name, 'sha256' => $hash];
-    $publicId = 'sha256-' . $hash;
-    return relUpsertMedia([
-        'public_id' => $publicId,
-        'filename' => $name,
-        'name' => substr(basename($file['name']), 0, 240),
-        'kind' => $kind,
-        'size_bytes' => $file['size'],
-        'position' => 0,
-    ]);
+    if ($fallback) {
+        if (!is_file($destination) && !move_uploaded_file($tmp, $destination)) fail(503, 'Could not store this file.');
+        return ['path' => $name, 'sha256' => $hash];
+    }
+    return withMediaWriteLock(function () use ($tmp, $destination, $hash, $name, $file, $kind): array {
+        $stored = !is_file($destination);
+        if ($stored && !move_uploaded_file($tmp, $destination)) {
+            throw new RuntimeException('Could not store this file.');
+        }
+        try {
+            return relUpsertMedia([
+                'public_id' => 'sha256-' . $hash,
+                'filename' => $name,
+                'name' => substr(basename($file['name']), 0, 240),
+                'kind' => $kind,
+                'size_bytes' => $file['size'],
+                'position' => 0,
+            ]);
+        } catch (Throwable $error) {
+            if ($stored) @unlink($destination);
+            throw $error;
+        }
+    });
+}
+
+function deleteMedia(string $publicId): bool
+{
+    return withMediaWriteLock(function () use ($publicId): bool {
+        $media = relMediaByPublicId($publicId);
+        $publicId = $media['public_id'] ?? $publicId;
+        if (relLayoutReferences('asset', $publicId)) return false;
+
+        $dir = uploadDir();
+        // Keep a retryable, non-servable copy until the database transaction commits.
+        $pending = $dir . '/.delete-' . hash('sha256', strtolower($publicId));
+        $path = null;
+        if ($media !== null) {
+            if (!preg_match(MEDIA_FILENAME_PATTERN, $media['filename'])) {
+                throw new RuntimeException('The media record has an invalid filename.');
+            }
+            $path = $dir . '/' . $media['filename'];
+            if (file_exists($path) || is_link($path)) {
+                if ((!is_file($path) && !is_link($path)) || !@rename($path, $pending)) {
+                    throw new RuntimeException('Could not remove the media file from storage.');
+                }
+            }
+        }
+
+        try {
+            relDeleteMedia($publicId);
+        } catch (Throwable $error) {
+            if ($path !== null && (is_file($pending) || is_link($pending)) && !@rename($pending, $path)) {
+                error_log('Could not restore the media file after a failed database delete.');
+            }
+            throw $error;
+        }
+        invalidateScreenBundleCache();
+        if ((is_file($pending) || is_link($pending)) && !@unlink($pending)) {
+            throw new RuntimeException('Could not finish removing the media file from storage.');
+        }
+        return true;
+    });
 }
 
 require_once __DIR__ . '/apk_manifest.php';
@@ -290,12 +359,28 @@ function sendFile(string $name, string $method): never
 {
     if (!preg_match('/^(?:fallback-|apk-)?[a-f0-9]{64}\.(jpg|png|webp|gif|mp4|webm|mov|apk)$/D', $name, $parts)) fail(404, 'File not found.');
     $path = uploadDir() . '/' . $name;
-    if (!is_file($path) || !is_readable($path)) fail(404, 'File not found.');
-    $size = filesize($path);
+    $handle = is_file($path) ? @fopen($path, 'rb') : false;
+    if ($handle === false) fail(404, 'File not found.');
+    $stat = fstat($handle);
+    if ($stat === false) fail(404, 'File not found.');
+    $size = $stat['size'];
     $start = 0;
     $end = $size - 1;
     header('Accept-Ranges: bytes');
-    header('Cache-Control: public, max-age=31536000, immutable');
+    if (preg_match(MEDIA_FILENAME_PATTERN, $name)) {
+        $etag = '"' . $name . '"';
+        header('Cache-Control: private, no-cache');
+        header('ETag: ' . $etag);
+        foreach (explode(',', $_SERVER['HTTP_IF_NONE_MATCH'] ?? '') as $candidate) {
+            $candidate = trim($candidate);
+            if (in_array($candidate, ['*', $etag, 'W/' . $etag], true)) {
+                http_response_code(304);
+                exit;
+            }
+        }
+    } else {
+        header('Cache-Control: public, max-age=31536000, immutable');
+    }
     $contentType = $parts[1] === 'apk'
         ? 'application/vnd.android.package-archive'
         : array_search($parts[1], MIME_EXTENSIONS, true);
@@ -322,7 +407,6 @@ function sendFile(string $name, string $method): never
     }
     header('Content-Length: ' . ($end - $start + 1));
     if ($method === 'HEAD') exit;
-    $handle = fopen($path, 'rb');
     fseek($handle, $start);
     while (!feof($handle) && $start <= $end && !connection_aborted()) {
         $chunk = fread($handle, min(65536, $end - $start + 1));
@@ -526,11 +610,10 @@ try {
         $id = $body['id'] ?? null;
         if (!validId($id)) fail(422, 'Invalid item ID.');
         $kind = $action === 'delete-media' ? 'asset' : 'playlist';
-        if (relLayoutReferences($kind, (string) $id)) {
+        if ($kind === 'asset' ? !deleteMedia($id) : relLayoutReferences($kind, $id)) {
             fail(409, 'This item is referenced in a published screen layout. Change that layout before deleting.');
         }
-        if ($kind === 'asset') relDeleteMedia((string) $id);
-        else relDeletePlaylist((string) $id);
+        if ($kind === 'playlist') relDeletePlaylist($id);
         respond(['ok' => true]);
     }
     fail(404, 'Unknown endpoint.');

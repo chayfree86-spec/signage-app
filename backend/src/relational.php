@@ -605,7 +605,9 @@ function relLayoutReferences(string $kind, string $publicId): bool
     $config = relLayoutConfig();
     $layouts = array_merge([$config['defaultLayout'], $config['override']], array_column($config['slots'], 'layout'));
     foreach ($layouts as $entry) {
-        if (($entry['shop']['kind'] ?? null) === $kind && ($entry['shop']['id'] ?? null) === $publicId) return true;
+        foreach ([$entry['shop'] ?? null, $entry['topWindow']['shop'] ?? null, $entry['bottomWindow']['shop'] ?? null] as $source) {
+            if (($source['kind'] ?? null) === $kind && ($source['id'] ?? null) === $publicId) return true;
+        }
     }
     return false;
 }
