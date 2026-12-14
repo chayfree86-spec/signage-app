@@ -133,6 +133,7 @@ CREATE TABLE IF NOT EXISTS screen_layout_meta (
     revision INT UNSIGNED NOT NULL DEFAULT 0,
     fallback_path VARCHAR(80) NULL,
     fallback_sha256 CHAR(64) NULL,
+    player_app_launch JSON NULL,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

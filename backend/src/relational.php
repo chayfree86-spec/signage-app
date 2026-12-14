@@ -225,6 +225,8 @@ function relLayoutConfig(): array
         $config['playerVolume'] = isset($meta['player_volume']) ? (int) $meta['player_volume'] : null;
         $navigation = isset($meta['player_navigation']) ? json_decode($meta['player_navigation'], true) : null;
         if (($navigation['expiresAt'] ?? 0) > time()) $config['playerNavigation'] = $navigation;
+        $appLaunch = isset($meta['player_app_launch']) ? json_decode($meta['player_app_launch'], true) : null;
+        if (($appLaunch['expiresAt'] ?? 0) > time()) $config['playerAppLaunch'] = $appLaunch;
         if ($meta && $meta['fallback_path'] !== null) {
             $config['fallback'] = ['path' => $meta['fallback_path'], 'sha256' => $meta['fallback_sha256']];
         }
@@ -269,6 +271,33 @@ function relNavigatePlayer(string $region, string $direction, int $expectedRevis
             'from' => $from, 'target' => $target, 'expiresAt' => time() + 18,
         ];
         $pdo->prepare('UPDATE screen_layout_meta SET revision = revision + 1, player_navigation = ? WHERE id = ?')
+            ->execute([json_encode($command, JSON_THROW_ON_ERROR), (int) $meta['id']]);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+    return relLayoutRow();
+}
+
+function relLaunchPlayerApp(string $packageName, string $appName = ''): array
+{
+    $pdo = relDb();
+    $pdo->beginTransaction();
+    try {
+        $meta = $pdo->query('SELECT id, revision FROM screen_layout_meta ORDER BY id ASC LIMIT 1 FOR UPDATE')->fetch(PDO::FETCH_ASSOC);
+        if (!$meta) {
+            $pdo->prepare('INSERT INTO screen_layout_meta (revision) VALUES (0)')->execute();
+            $meta = $pdo->query('SELECT id, revision FROM screen_layout_meta ORDER BY id ASC LIMIT 1 FOR UPDATE')->fetch(PDO::FETCH_ASSOC);
+        }
+        $nextRevision = ((int) $meta['revision']) + 1;
+        $command = [
+            'id' => $nextRevision,
+            'packageName' => $packageName,
+            'appName' => $appName,
+            'expiresAt' => time() + 20,
+        ];
+        $pdo->prepare('UPDATE screen_layout_meta SET revision = revision + 1, player_app_launch = ? WHERE id = ?')
             ->execute([json_encode($command, JSON_THROW_ON_ERROR), (int) $meta['id']]);
         $pdo->commit();
     } catch (Throwable $e) {

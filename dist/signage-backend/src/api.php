@@ -316,6 +316,17 @@ try {
         }
         respond(relNavigatePlayer($region, $direction, $revision));
     }
+    if ($action === 'screen-launch-app') {
+        $packageName = trim((string) ($body['packageName'] ?? ''));
+        $appName = trim((string) ($body['appName'] ?? ''));
+        if ($packageName === '' || !preg_match('/^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+$/', $packageName)) {
+            fail(422, 'Invalid TV app package name.');
+        }
+        if (!schemaMigrationObjectExists(db(), ['column', 'screen_layout_meta', 'player_app_launch'])) {
+            applySchemaMigrations(db());
+        }
+        respond(relLaunchPlayerApp($packageName, $appName));
+    }
     if ($action === 'layout') {
         $layout = $body['config'] ?? null;
         $revision = $body['revision'] ?? null;

@@ -47,6 +47,13 @@
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
+        <package android:name="com.netflix.ninja"/>
+        <package android:name="com.jio.tv"/>
+        <package android:name="in.startv.hotstar"/>
+        <package android:name="com.amazon.amazonvideo.livingroom"/>
+        <package android:name="com.sonyliv"/>
+        <package android:name="com.graymatrix.did"/>
+        <package android:name="com.google.android.youtube.tv"/>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>

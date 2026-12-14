@@ -15,6 +15,10 @@ export function navigatePlayer(region: PlaybackRegion, direction: 'previous' | '
   return apiWrite<PublishedLayout>('screen-navigation', { region, direction, revision });
 }
 
+export function launchPlayerApp(packageName: string, appName: string) {
+  return apiWrite<PublishedLayout>('screen-launch-app', { packageName, appName });
+}
+
 export async function uploadFallbackImage(file: File) {
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size === 0 || file.size > 5 * 1024 * 1024) {
     throw new Error('Choose a JPG, PNG or WebP image up to 5 MB.');

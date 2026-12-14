@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
@@ -482,6 +483,7 @@ class _PlaybackPaneState extends State<PlaybackPane> {
     final Widget media = switch (track.kind) {
       TrackKind.image => Image.network(
         track.source,
+        key: ValueKey(track.identity),
         fit: fit,
         gaplessPlayback: true,
         frameBuilder: (context, child, frame, synchronous) {
@@ -500,6 +502,7 @@ class _PlaybackPaneState extends State<PlaybackPane> {
         },
       ),
       _ when video?.value.isInitialized == true => FittedBox(
+        key: ValueKey('video:${track.identity}'),
         fit: fit,
         clipBehavior: Clip.hardEdge,
         child: SizedBox(
@@ -510,13 +513,26 @@ class _PlaybackPaneState extends State<PlaybackPane> {
       ),
       _ => const SizedBox.expand(),
     };
+    final transitionDuration = track.transitionStyle == 'none'
+        ? Duration.zero
+        : Duration(milliseconds: track.transitionDurationMs);
     return Stack(
       fit: StackFit.expand,
       children: [
         ClipRect(
           child: Transform.rotate(
             angle: track.rotation * math.pi / 180,
-            child: media,
+            child: AnimatedSwitcher(
+              duration: transitionDuration,
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (child, animation) =>
+                  _buildSlideTransition(child, animation, track.transitionStyle),
+              child: SizedBox.expand(
+                key: ValueKey(track.identity),
+                child: media,
+              ),
+            ),
           ),
         ),
         if (track.overlay.isNotEmpty)
@@ -540,5 +556,196 @@ class _PlaybackPaneState extends State<PlaybackPane> {
           ),
       ],
     );
+  }
+
+  Widget _buildSlideTransition(
+    Widget child,
+    Animation<double> animation,
+    String style,
+  ) {
+    switch (style) {
+      case 'none':
+        return child;
+      case 'fade':
+        return FadeTransition(opacity: animation, child: child);
+      case 'slide-left':
+        return SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(1, 0),
+            end: Offset.zero,
+          ).animate(animation),
+          child: child,
+        );
+      case 'slide-right':
+        return SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(-1, 0),
+            end: Offset.zero,
+          ).animate(animation),
+          child: child,
+        );
+      case 'slide-up':
+        return SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, 1),
+            end: Offset.zero,
+          ).animate(animation),
+          child: child,
+        );
+      case 'slide-down':
+        return SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, -1),
+            end: Offset.zero,
+          ).animate(animation),
+          child: child,
+        );
+      case 'zoom':
+        return FadeTransition(
+          opacity: animation,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.88, end: 1).animate(animation),
+            child: child,
+          ),
+        );
+      case 'zoom-out':
+        return FadeTransition(
+          opacity: animation,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 1.14, end: 1).animate(animation),
+            child: child,
+          ),
+        );
+      case 'ken-burns':
+        return FadeTransition(
+          opacity: animation,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 1.0, end: 1.06).animate(animation),
+            child: child,
+          ),
+        );
+      case 'rotate':
+        return FadeTransition(
+          opacity: animation,
+          child: RotationTransition(
+            turns: Tween<double>(begin: -0.04, end: 0).animate(animation),
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.78, end: 1).animate(animation),
+              child: child,
+            ),
+          ),
+        );
+      case 'flip-x':
+        return AnimatedBuilder(
+          animation: animation,
+          child: child,
+          builder: (context, content) {
+            final angle = (1 - animation.value) * math.pi / 2;
+            return Opacity(
+              opacity: animation.value,
+              child: Transform(
+                alignment: Alignment.center,
+                transform: Matrix4.identity()
+                  ..setEntry(3, 2, 0.001)
+                  ..rotateX(angle),
+                child: content,
+              ),
+            );
+          },
+        );
+      case 'flip-y':
+        return AnimatedBuilder(
+          animation: animation,
+          child: child,
+          builder: (context, content) {
+            final angle = (1 - animation.value) * math.pi / 2;
+            return Opacity(
+              opacity: animation.value,
+              child: Transform(
+                alignment: Alignment.center,
+                transform: Matrix4.identity()
+                  ..setEntry(3, 2, 0.001)
+                  ..rotateY(angle),
+                child: content,
+              ),
+            );
+          },
+        );
+      case 'blur-fade':
+        return AnimatedBuilder(
+          animation: animation,
+          child: child,
+          builder: (context, content) {
+            final sigma = (1 - animation.value) * 8;
+            return Opacity(
+              opacity: animation.value,
+              child: ImageFiltered(
+                imageFilter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+                child: content,
+              ),
+            );
+          },
+        );
+      case 'bounce-in':
+        return FadeTransition(
+          opacity: animation,
+          child: ScaleTransition(
+            scale: CurvedAnimation(
+              parent: animation,
+              curve: Curves.elasticOut,
+            ),
+            child: child,
+          ),
+        );
+      case 'swing-in':
+        return FadeTransition(
+          opacity: animation,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, -0.18),
+              end: Offset.zero,
+            ).animate(animation),
+            child: RotationTransition(
+              turns: Tween<double>(begin: -0.02, end: 0).animate(animation),
+              child: child,
+            ),
+          ),
+        );
+      case 'wipe-left':
+      case 'wipe-right':
+      case 'wipe-up':
+      case 'wipe-down':
+      case 'curtain':
+        return ClipRect(
+          child: Align(
+            alignment: switch (style) {
+              'wipe-left' => Alignment.centerRight,
+              'wipe-right' => Alignment.centerLeft,
+              'wipe-up' => Alignment.bottomCenter,
+              'wipe-down' => Alignment.topCenter,
+              _ => Alignment.center,
+            },
+            widthFactor:
+                (style == 'wipe-left' ||
+                    style == 'wipe-right' ||
+                    style == 'curtain')
+                ? animation.value.clamp(0.01, 1.0)
+                : 1,
+            heightFactor: (style == 'wipe-up' || style == 'wipe-down')
+                ? animation.value.clamp(0.01, 1.0)
+                : 1,
+            child: child,
+          ),
+        );
+      case 'fade-scale':
+      default:
+        return FadeTransition(
+          opacity: animation,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.95, end: 1).animate(animation),
+            child: child,
+          ),
+        );
+    }
   }
 }

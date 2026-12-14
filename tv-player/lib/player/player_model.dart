@@ -24,6 +24,7 @@ class PlayerModel extends ChangeNotifier {
   bool online = false;
   ScreenProgram? program;
   int? get publishedVolume => _published?.playerVolume;
+  AppLaunchCommand? get pendingAppLaunch => _published?.appLaunch;
   TrackNavigation? navigationFor(String region) {
     final command = _published?.navigation;
     return command?.region == region ? command : null;

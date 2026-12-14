@@ -27,6 +27,8 @@ class Track {
     this.fit = 'cover',
     this.rotation = 0,
     this.overlay = '',
+    this.transitionStyle = 'fade-scale',
+    this.transitionDurationMs = 500,
   });
 
   final String id;
@@ -37,6 +39,8 @@ class Track {
   final String fit;
   final double rotation;
   final String overlay;
+  final String transitionStyle;
+  final int transitionDurationMs;
 
   String get identity => '${kind.name}:$id:$source';
   bool get wide => kind == TrackKind.youtube || kind == TrackKind.hls;
@@ -73,6 +77,13 @@ class TrackNavigation {
   final String target;
 }
 
+class AppLaunchCommand {
+  const AppLaunchCommand(this.id, this.packageName, this.appName);
+  final int id;
+  final String packageName;
+  final String appName;
+}
+
 class ScreenProgram {
   const ScreenProgram(this.revision, this.panes, {this.rescue = const []});
   final int? revision;
@@ -106,6 +117,15 @@ class PublishedScreen {
     final target = entry['target'];
     return id is int && region is String && from is String && target is String
         ? TrackNavigation(id, region, from, target)
+        : null;
+  }
+  AppLaunchCommand? get appLaunch {
+    final entry = object(_config['playerAppLaunch']);
+    final id = entry['id'];
+    final packageName = entry['packageName'];
+    final appName = entry['appName'];
+    return id is int && packageName is String && packageName.isNotEmpty
+        ? AppLaunchCommand(id, packageName, appName is String ? appName : '')
         : null;
   }
   int? get playerVolume {
@@ -298,15 +318,21 @@ class PublishedScreen {
 
   List<Track> _shop(Object? source, DateTime now) {
     final choice = object(source);
+    final selectedPlaylist = choice['kind'] == 'playlist'
+        ? playlists
+              .where((playlist) => playlist['id'] == choice['id'])
+              .firstOrNull
+        : _activePlaylist(now);
+    final defaultTransitionStyle =
+        selectedPlaylist?['transition_style']?.toString() ?? 'fade-scale';
+    final defaultTransitionMs =
+        (selectedPlaylist?['transition_duration'] as num?)
+            ?.toInt()
+            .clamp(200, 5000) ??
+        500;
     final selected = choice['kind'] == 'asset'
         ? assets.where((asset) => asset['id'] == choice['id']).toList()
-        : objects(
-            (choice['kind'] == 'playlist'
-                ? playlists
-                      .where((playlist) => playlist['id'] == choice['id'])
-                      .firstOrNull
-                : _activePlaylist(now))?['items'],
-          );
+        : objects(selectedPlaylist?['items']);
     final output = <Track>[];
     for (final item in selected) {
       if (choice['kind'] != 'asset' && item['active'] != true) continue;
@@ -314,6 +340,10 @@ class PublishedScreen {
       if (location is! String || location.isEmpty) continue;
       final resolved = origin.resolve(location);
       if (!['https', 'http'].contains(resolved.scheme)) continue;
+      final itemTransition = item['transition_style']?.toString();
+      final itemDurationMs = (item['transition_duration'] as num?)
+          ?.toInt()
+          .clamp(200, 5000);
       output.add(
         Track(
           id: item['id'].toString(),
@@ -328,6 +358,11 @@ class PublishedScreen {
           fit: item['scale_mode']?.toString() ?? 'cover',
           rotation: (item['rotation'] as num?)?.toDouble() ?? 0,
           overlay: item['overlay_text']?.toString() ?? '',
+          transitionStyle:
+              (itemTransition != null && itemTransition.isNotEmpty)
+              ? itemTransition
+              : defaultTransitionStyle,
+          transitionDurationMs: itemDurationMs ?? defaultTransitionMs,
         ),
       );
     }

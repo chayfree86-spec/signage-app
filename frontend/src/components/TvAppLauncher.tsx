@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ExternalLink, MonitorSmartphone, RefreshCw } from 'lucide-react';
+import { launchPlayerApp } from '@/lib/screenLayoutStore';
 import { TV_APPS, isTvAppInstalled, launchTvApp, nativeBridgeAvailable, type TvApp } from '@/lib/tvApps';
 
 interface AppVisual {
@@ -109,6 +110,7 @@ const APP_VISUALS: Record<string, AppVisual> = {
 export default function TvAppLauncher() {
   const [bridgeReady, setBridgeReady] = useState(false);
   const [installed, setInstalled] = useState<Record<string, boolean>>({});
+  const [launchingId, setLaunchingId] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
 
   const scan = () => {
@@ -127,9 +129,23 @@ export default function TvAppLauncher() {
     scan();
   }, []);
 
-  const open = (app: TvApp) => {
-    const launched = launchTvApp(app);
-    setNotice(launched ? `Opening ${app.name} on the TV.` : `Could not open ${app.name}. Install it on the TV first.`);
+  const open = async (app: TvApp) => {
+    if (launchingId) return;
+    if (bridgeReady) {
+      const launched = launchTvApp(app);
+      setNotice(launched ? `Opening ${app.name} on the TV.` : `Could not open ${app.name}. Install it on the TV first.`);
+      return;
+    }
+    setLaunchingId(app.id);
+    setNotice(`Sending ${app.name} launch command to TV...`);
+    try {
+      await launchPlayerApp(app.packageName, app.name);
+      setNotice(`Launch command sent to TV for ${app.name}.`);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : `Could not send launch command for ${app.name}.`);
+    } finally {
+      setLaunchingId(null);
+    }
   };
 
   return (
@@ -154,25 +170,26 @@ export default function TvAppLauncher() {
       </div>
 
       {!bridgeReady && (
-        <p role="status" className="rounded-xl border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-xs text-amber-300/90">
-          Launcher is available inside the Android TV app. In a browser preview these buttons cannot open TV apps.
+        <p role="status" className="rounded-xl border border-yellow-500/20 bg-yellow-500/5 px-3 py-2 text-xs text-yellow-300/90">
+          Remote TV mode active. Clicking an app sends a launch command to the connected Android TV player.
         </p>
       )}
 
       <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-3 xl:grid-cols-4">
         {TV_APPS.map(app => {
-          const ready = bridgeReady && installed[app.id];
+          const ready = bridgeReady ? Boolean(installed[app.id]) : true;
+          const isBusy = launchingId === app.id;
           const visual = APP_VISUALS[app.id];
           return (
             <button
               key={app.id}
               type="button"
-              disabled={!ready}
+              disabled={!ready || isBusy}
               onClick={() => open(app)}
               className={`group flex items-center justify-between gap-2 sm:gap-3 rounded-2xl border p-2.5 sm:p-3.5 text-left transition-all ${
-                ready
+                ready && !isBusy
                   ? `cursor-pointer border-zinc-800 bg-zinc-950/70 hover:bg-zinc-950 ${visual?.accentBorder ?? 'hover:border-yellow-500/40'}`
-                  : 'cursor-not-allowed border-zinc-900 bg-zinc-950/40'
+                  : 'cursor-not-allowed border-zinc-900 bg-zinc-950/40 opacity-70'
               }`}
             >
               <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
@@ -182,10 +199,14 @@ export default function TvAppLauncher() {
                 <div className="min-w-0">
                   <span className="block truncate text-xs font-bold text-white">{app.name}</span>
                   <span className={`mt-0.5 inline-flex items-center gap-1 text-[10px] ${
-                    ready ? 'text-emerald-400' : 'text-zinc-500'
+                    bridgeReady ? (ready ? 'text-emerald-400' : 'text-zinc-500') : 'text-yellow-400/90'
                   }`}>
-                    {ready && <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />}
-                    {bridgeReady ? (installed[app.id] ? 'Installed' : 'Not installed') : 'TV app only'}
+                    {ready && <span className={`h-1.5 w-1.5 rounded-full ${bridgeReady ? 'bg-emerald-400' : 'bg-yellow-400'}`} />}
+                    {isBusy
+                      ? 'Sending...'
+                      : bridgeReady
+                        ? (installed[app.id] ? 'Installed' : 'Not installed')
+                        : 'Remote launch'}
                   </span>
                 </div>
               </div>

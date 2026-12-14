@@ -30,17 +30,32 @@ class SignageApp extends StatefulWidget {
 }
 
 class _SignageAppState extends State<SignageApp> {
+  static const _appsChannel = MethodChannel('com.chaychaupal.signage_player/apps');
   late final PlayerModel _model;
+  int? _lastLaunchedCommandId;
 
   @override
   void initState() {
     super.initState();
     _model = PlayerModel(widget.repository);
+    _model.addListener(_handleModelChange);
     unawaited(_model.start());
+  }
+
+  void _handleModelChange() {
+    final command = _model.pendingAppLaunch;
+    if (command == null || _lastLaunchedCommandId == command.id) return;
+    _lastLaunchedCommandId = command.id;
+    unawaited(
+      _appsChannel
+          .invokeMethod<bool>('launchApp', {'packageName': command.packageName})
+          .catchError((Object _) => false),
+    );
   }
 
   @override
   void dispose() {
+    _model.removeListener(_handleModelChange);
     _model.dispose();
     super.dispose();
   }
