@@ -93,13 +93,40 @@ export default function GeneralSettings({ slideDuration, mute, playerRotation = 
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-zinc-200">Image Slide Duration</span>
               <span className="rounded-full border border-zinc-800 bg-zinc-950 px-2.5 py-0.5 font-mono text-xs font-semibold text-yellow-400">
-                {duration}s
+                {duration < 60
+                  ? `${duration}s`
+                  : duration % 60 === 0
+                    ? `${Math.floor(duration / 60)}m`
+                    : `${Math.floor(duration / 60)}m ${duration % 60}s`}
               </span>
             </div>
-            <ThemedSlider value={duration} min={3} max={60} onChange={setDuration} label="Image slide duration" />
+            <ThemedSlider value={duration} min={3} max={1800} onChange={setDuration} label="Image slide duration" />
             <div className="flex justify-between text-[10px] text-zinc-600">
               <span>3s</span>
-              <span>60s</span>
+              <span>30m</span>
+            </div>
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {[
+                { label: '10s', value: 10 },
+                { label: '30s', value: 30 },
+                { label: '1m', value: 60 },
+                { label: '5m', value: 300 },
+                { label: '15m', value: 900 },
+                { label: '30m', value: 1800 },
+              ].map(preset => (
+                <button
+                  key={preset.value}
+                  type="button"
+                  onClick={() => setDuration(preset.value)}
+                  className={`rounded-lg border px-2 py-1 font-mono text-[10px] font-semibold transition-colors cursor-pointer ${
+                    duration === preset.value
+                      ? 'border-yellow-400/60 bg-yellow-400/15 text-yellow-300'
+                      : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              ))}
             </div>
           </div>
 
