@@ -468,7 +468,7 @@ try {
                 || !in_array($track['region'] ?? null, ['top', 'bottom', 'full'], true)
                 || !in_array($track['state'] ?? null, ['loading', 'playing', 'paused', 'ended'], true)
                 || !is_string($track['title'] ?? null) || strlen($track['title']) > 1000
-                || (isset($track['kind']) && !in_array($track['kind'], ['youtube', 'image', 'video', 'hls'], true))
+                || (isset($track['kind']) && !in_array($track['kind'], ['youtube', 'image', 'video', 'hls', 'menu'], true))
                 || (isset($track['media']) && (!is_string($track['media']) || strlen($track['media']) > 2048))
                 || (isset($track['trackId']) && $track['trackId'] !== null && !validId($track['trackId']))
                 || (isset($track['previous']) && $track['previous'] !== null && !validId($track['previous']))
