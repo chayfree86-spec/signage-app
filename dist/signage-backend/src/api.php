@@ -7,8 +7,20 @@ require dirname(__DIR__) . '/database/schema_migrations.php';
 date_default_timezone_set('UTC');
 ini_set('display_errors', '0');
 
-$configPath = getenv('SIGNAGE_ENV_FILE') ?: dirname(__DIR__) . '/.env';
-$fileConfig = is_readable($configPath) ? parse_ini_file($configPath, false, INI_SCANNER_RAW) : [];
+$configPath = getenv('SIGNAGE_ENV_FILE') ?: '';
+if ($configPath === '' || !is_readable($configPath)) {
+    foreach ([
+        dirname(__DIR__) . '/.env',
+        dirname(__DIR__, 3) . '/backend/.env',
+        dirname(__DIR__, 4) . '/signage.env',
+    ] as $candidate) {
+        if (is_readable($candidate)) {
+            $configPath = $candidate;
+            break;
+        }
+    }
+}
+$fileConfig = ($configPath !== '' && is_readable($configPath)) ? parse_ini_file($configPath, false, INI_SCANNER_RAW) : [];
 function config(string $name, string $default = ''): string
 {
     global $fileConfig;
@@ -393,7 +405,7 @@ try {
         invalidateScreenBundleCache();
     }
     if ($action === 'apk-upload') {
-        $otaToken = getenv('SIGNAGE_OTA_TOKEN') ?: '';
+        $otaToken = config('SIGNAGE_OTA_TOKEN');
         $providedToken = (string) ($_SERVER['HTTP_X_OTA_TOKEN'] ?? '');
         if ($otaToken !== '' && $providedToken !== '' && hash_equals($otaToken, $providedToken)) {
             respond(apkUpload(), 201);
