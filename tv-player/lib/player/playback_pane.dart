@@ -10,6 +10,20 @@ import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
 import '../data/screen_program.dart';
 
+ImageProvider<Object> tvImageProvider(
+  BuildContext context,
+  ImageProvider<Object> source,
+) {
+  final display = View.of(context).physicalSize;
+  final maxSide = display.longestSide.round().clamp(1, 1920);
+  return ResizeImage(
+    source,
+    width: maxSide,
+    height: maxSide,
+    policy: ResizeImagePolicy.fit,
+  );
+}
+
 class PlaybackPane extends StatefulWidget {
   const PlaybackPane({
     super.key,
@@ -221,7 +235,7 @@ class _PlaybackPaneState extends State<PlaybackPane> {
     var failed = false;
     try {
       await precacheImage(
-        NetworkImage(track.source),
+        tvImageProvider(context, NetworkImage(track.source)),
         context,
         onError: (_, _) => failed = true,
       ).timeout(const Duration(seconds: 15));
@@ -524,7 +538,7 @@ class _PlaybackPaneState extends State<PlaybackPane> {
     final generation = _generation;
     final Widget media = switch (track.kind) {
       TrackKind.image => Image(
-        image: NetworkImage(track.source),
+        image: tvImageProvider(context, NetworkImage(track.source)),
         fit: fit,
         errorBuilder: (context, error, stack) {
           if (generation == _generation && _imageReady) _move(failure: true);

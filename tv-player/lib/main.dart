@@ -11,6 +11,7 @@ import 'player/player_model.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 24 * 1024 * 1024;
   await SystemChrome.setPreferredOrientations([
     DeviceOrientation.landscapeLeft,
     DeviceOrientation.landscapeRight,
@@ -156,8 +157,8 @@ class _SignageAppState extends State<SignageApp> with WidgetsBindingObserver {
         program.panes.every((pane) => pane.tracks.isEmpty)) {
       final fallback = _model.fallback;
       if (fallback != null) {
-        return Image.file(
-          fallback,
+        return Image(
+          image: tvImageProvider(context, FileImage(fallback)),
           fit: BoxFit.contain,
           width: double.infinity,
           height: double.infinity,

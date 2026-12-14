@@ -58,15 +58,47 @@ class ScreenRepository {
   }
 
   Future<File?> downloadApk(ApkRelease release) async {
-    final response = await _client
-        .get(_endpoint('file', {'name': release.path}))
-        .timeout(const Duration(seconds: 90));
-    if (response.statusCode != 200 || response.bodyBytes.isEmpty) return null;
-    final digest = sha256.convert(response.bodyBytes).toString();
-    if (digest != release.sha256) return null;
+    const maxApkBytes = 120 * 1024 * 1024;
     final file = await _file('ota-update-${release.versionCode}.apk');
-    await file.writeAsBytes(response.bodyBytes, flush: true);
-    return file;
+    final pending = File('${file.path}.part');
+    final request = http.Request(
+      'GET',
+      _endpoint('file', {'name': release.path}),
+    );
+    final response = await _client
+        .send(request)
+        .timeout(const Duration(seconds: 15));
+    if (response.statusCode != 200 ||
+        (response.contentLength ?? 0) > maxApkBytes) {
+      await response.stream.listen(null).cancel();
+      return null;
+    }
+    try {
+      var received = 0;
+      final bytes = response.stream.timeout(const Duration(seconds: 20)).map((
+        chunk,
+      ) {
+        received += chunk.length;
+        if (received > maxApkBytes) {
+          throw const FormatException('APK download is too large.');
+        }
+        return chunk;
+      });
+      final output = pending.openWrite();
+      try {
+        await output.addStream(bytes);
+      } finally {
+        await output.close();
+      }
+      if (received == 0 ||
+          (await sha256.bind(pending.openRead()).first).toString() !=
+              release.sha256) {
+        return null;
+      }
+      return await pending.rename(file.path);
+    } finally {
+      if (await pending.exists()) await pending.delete();
+    }
   }
 
   Future<File?> cacheFallback(Json fallback) async {
