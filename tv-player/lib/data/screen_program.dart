@@ -15,7 +15,7 @@ List<Json> jsonList(Object? input) {
   }
 }
 
-enum TrackKind { image, video, hls, youtube }
+enum TrackKind { image, video, hls, youtube, menu }
 
 class Track {
   const Track({
@@ -387,7 +387,12 @@ class PublishedScreen {
       final itemDurationMs = (item['transition_duration'] as num?)
           ?.toInt()
           .clamp(200, 5000);
-      final kind = item['type'] == 'video' ? TrackKind.video : TrackKind.image;
+      final rawType = item['type']?.toString();
+      final kind = rawType == 'video'
+          ? TrackKind.video
+          : rawType == 'menu'
+          ? TrackKind.menu
+          : TrackKind.image;
       output.add(
         Track(
           id: item['id'].toString(),

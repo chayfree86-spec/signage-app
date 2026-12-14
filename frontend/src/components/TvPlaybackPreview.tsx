@@ -141,7 +141,15 @@ export default function TvPlaybackPreview({ report, sampledAt, fallbackUrl, spli
         {track && youtube && <div className="flex h-full items-center"><div className="aspect-video w-full"><YoutubeMirror key={track.media} track={track} sampledAt={sampledAt} /></div></div>}
         {track?.kind === 'image' && url && <ImageMirror url={url} title={track.title} style={style} />}
         {track && (track.kind === 'video' || track.kind === 'hls') && url && <VideoMirror key={url} track={track} sampledAt={sampledAt} url={url} style={style} />}
-          {(!track || (!youtube && !url)) && <div className="grid h-full place-items-center p-3 text-xs text-zinc-400">{track?.title ?? 'Waiting for TV playback'}</div>}
+        {track?.kind === 'menu' && (
+          <div className="grid h-full place-items-center bg-gradient-to-br from-amber-950/60 via-zinc-950 to-black p-4 text-center">
+            <div className="space-y-1">
+              <p className="text-[10px] font-bold uppercase tracking-widest text-yellow-400">Live Website Menu</p>
+              <p className="text-xs font-semibold text-white">{track.title}</p>
+            </div>
+          </div>
+        )}
+          {(!track || (!youtube && !url && track.kind !== 'menu')) && <div className="grid h-full place-items-center p-3 text-xs text-zinc-400">{track?.title ?? 'Waiting for TV playback'}</div>}
         </div>
         {controls(region)}
       </section>;

@@ -453,7 +453,7 @@ function relSavePlaylists(array $playlists): array
                     $playlistId,
                     $media ? (int) $media['id'] : null,
                     $publicId,
-                    ($item['type'] ?? 'image') === 'video' ? 'video' : 'image',
+                    in_array($item['type'] ?? 'image', ['image', 'video', 'menu'], true) ? $item['type'] : 'image',
                     (string) ($item['url'] ?? ''),
                     (string) ($item['name'] ?? ''),
                     (int) ($item['size'] ?? 0),

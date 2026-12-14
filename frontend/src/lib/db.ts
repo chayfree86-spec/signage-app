@@ -3,7 +3,7 @@ import type { TransitionStyle } from './transitions';
 
 export interface MediaItem {
   id: string;
-  type: 'image' | 'video';
+  type: 'image' | 'video' | 'menu';
   url: string;
   available?: boolean;
   name: string;

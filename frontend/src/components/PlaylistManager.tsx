@@ -23,7 +23,8 @@ import {
   Layers,
   Power,
   Radio,
-  Upload
+  Upload,
+  UtensilsCrossed
 } from 'lucide-react';
 import { 
   DndContext, 
@@ -218,6 +219,11 @@ function SortablePlaylistMediaCard({
               <Film size={14} className="text-yellow-400" />
             </div>
           </>
+        ) : item.type === 'menu' ? (
+          <div className="flex h-full w-full flex-col items-center justify-center gap-1 bg-gradient-to-br from-amber-950/60 via-zinc-950 to-black p-2 text-center">
+            <UtensilsCrossed size={16} className="text-yellow-400" />
+            <span className="text-[8px] font-bold uppercase tracking-wider text-yellow-300">Live Menu</span>
+          </div>
         ) : (
           <img src={item.url} alt={item.name} loading="lazy" decoding="async" className="w-full h-full object-cover group-hover/thumb:scale-105 transition-transform" />
         )}
@@ -278,7 +284,7 @@ const PlaylistCard: React.FC<PlaylistCardProps> = ({
   onToggleActive,
   onDelete
 }) => {
-  const slideshowItems = playlist.items.filter(item => item.active && (item.type === 'image' || item.type === 'video'));
+  const slideshowItems = playlist.items.filter(item => item.active && (item.type === 'image' || item.type === 'video' || item.type === 'menu'));
   const [currentIndex, setCurrentIndex] = useState(0);
 
   useEffect(() => {
@@ -324,6 +330,16 @@ const PlaylistCard: React.FC<PlaylistCardProps> = ({
                   loop
                   playsInline
                 />
+              ) : item.type === 'menu' ? (
+                <div
+                  key={item.id}
+                  className={`absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-amber-950/70 via-zinc-950 to-black p-3 text-center transition-opacity duration-1000 ${
+                    idx === currentIndex ? 'opacity-100' : 'opacity-0'
+                  }`}
+                >
+                  <UtensilsCrossed size={22} className="text-yellow-400" />
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-yellow-300">Live Menu</span>
+                </div>
               ) : (
                 <img
                   key={item.id}
@@ -503,6 +519,10 @@ export default function PlaylistManager({
   
   // Custom media visual editor modal state
   const [editingItem, setEditingItem] = useState<MediaItem | null>(null);
+  const [showAddMenuModal, setShowAddMenuModal] = useState(false);
+  const [menuApiUrl, setMenuApiUrl] = useState('https://posapi-v2.chaychaupal.com/api');
+  const [menuTitle, setMenuTitle] = useState('Chay Chaupal Live Menu');
+  const [menuDuration, setMenuDuration] = useState('25');
 
   const [syncState, setSyncState] = useState<'synced' | 'syncing' | 'error' | 'idle'>('idle');
   const [syncMessage, setSyncMessage] = useState('');
@@ -607,6 +627,32 @@ export default function PlaylistManager({
 
     onPlaylistsChange(updatedPlaylists);
     setEditingItem(null);
+  };
+
+  const handleAddMenuItem = () => {
+    if (!selectedPlaylistId || !managedPlaylist) return;
+    const cleanUrl = menuApiUrl.trim().replace(/\/+$/, '');
+    if (!/^https:\/\/\S+$/i.test(cleanUrl)) {
+      setErrorMsg('Please enter a valid https:// menu API URL.');
+      return;
+    }
+    const newItem: MediaItem = {
+      id: `menu-${crypto.randomUUID()}`,
+      type: 'menu',
+      url: cleanUrl,
+      name: menuTitle.trim() || 'Live Website Menu',
+      size: 0,
+      position: managedPlaylist.items.length,
+      active: true,
+      slide_duration: Math.max(5, Math.min(86400, Number(menuDuration) || 25)),
+      created_at: new Date().toISOString(),
+    };
+    const updatedPlaylists = playlists.map(p => (
+      p.id === selectedPlaylistId ? { ...p, items: [...p.items, newItem] } : p
+    ));
+    onPlaylistsChange(updatedPlaylists);
+    setShowAddMenuModal(false);
+    setErrorMsg('');
   };
 
   // Helper for computing image styles in modal preview
@@ -1269,6 +1315,20 @@ export default function PlaylistManager({
                 </button>
               </IconTip>
 
+              <IconTip label="Add live website menu">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setErrorMsg('');
+                    setShowAddMenuModal(true);
+                  }}
+                  aria-label="Add live website menu"
+                  className="grid h-9 w-9 place-items-center rounded-xl border border-zinc-800 bg-zinc-950 text-yellow-400 hover:border-yellow-500/40 hover:bg-yellow-500/10 transition-colors cursor-pointer"
+                >
+                  <UtensilsCrossed size={15} />
+                </button>
+              </IconTip>
+
               <IconTip label={isUploading ? 'Uploading files…' : 'Upload photos or videos'}>
                 <button
                   type="button"
@@ -1415,7 +1475,7 @@ export default function PlaylistManager({
                     const items = managedPlaylist?.items || [];
                     return items.map((item, idx) => {
                       const startLabel = `${String(Math.floor(elapsed / 60)).padStart(2, '0')}:${String(elapsed % 60).padStart(2, '0')}`;
-                      if (item.type === 'image') elapsed += item.slide_duration || 8;
+                      if (item.type === 'image' || item.type === 'menu') elapsed += item.slide_duration || 8;
                       const nextItem = items.length > 1 ? items[(idx + 1) % items.length] : null;
                       const cutStyle = (nextItem?.transition_style || managedPlaylist?.transition_style || 'fade-scale') as TransitionStyle;
                       const cutDurationMs = nextItem?.transition_duration ?? managedPlaylist?.transition_duration ?? 500;
@@ -1674,6 +1734,88 @@ export default function PlaylistManager({
                 className="px-4 py-2 rounded-xl bg-yellow-400 text-xs font-bold text-black hover:bg-yellow-300 cursor-pointer"
               >
                 Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add Live Website Menu Modal */}
+      {showAddMenuModal && managedPlaylist && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-md p-4"
+          onClick={() => setShowAddMenuModal(false)}
+        >
+          <div
+            className="glass-panel w-full max-w-md rounded-3xl border border-zinc-800 p-5 shadow-2xl space-y-4"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-zinc-900 pb-3">
+              <div className="flex items-center gap-2">
+                <UtensilsCrossed size={16} className="text-yellow-400" />
+                <h3 className="text-sm font-bold text-white">Add Live Website Menu</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAddMenuModal(false)}
+                className="text-zinc-400 hover:text-white cursor-pointer"
+                aria-label="Close"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-zinc-400">Title</label>
+                <input
+                  type="text"
+                  value={menuTitle}
+                  onChange={e => setMenuTitle(e.target.value)}
+                  placeholder="Chay Chaupal Live Menu"
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-white outline-none focus:border-yellow-500/50"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-zinc-400">POS / Website Menu API URL</label>
+                <input
+                  type="url"
+                  value={menuApiUrl}
+                  onChange={e => setMenuApiUrl(e.target.value)}
+                  placeholder="https://posapi-v2.chaychaupal.com/api"
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-white outline-none focus:border-yellow-500/50"
+                />
+                <p className="mt-1 text-[10px] text-zinc-500">
+                  TV Player automatically picks 9:16 portrait image first and falls back to 16:9 image.
+                </p>
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-zinc-400">Slide Duration (seconds)</label>
+                <input
+                  type="number"
+                  min={5}
+                  max={86400}
+                  value={menuDuration}
+                  onChange={e => setMenuDuration(e.target.value)}
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-white outline-none focus:border-yellow-500/50"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 border-t border-zinc-900 pt-3">
+              <button
+                type="button"
+                onClick={() => setShowAddMenuModal(false)}
+                className="px-4 py-2 rounded-xl border border-zinc-800 bg-zinc-950 text-xs font-medium text-zinc-400 hover:text-white cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleAddMenuItem}
+                className="px-4 py-2 rounded-xl bg-yellow-400 text-xs font-bold text-black hover:bg-yellow-300 cursor-pointer"
+              >
+                Add to Playlist
               </button>
             </div>
           </div>

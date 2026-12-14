@@ -9,6 +9,7 @@ import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
 import '../data/screen_program.dart';
+import 'menu_board.dart';
 
 ImageProvider<Object> tvImageProvider(
   BuildContext context,
@@ -237,7 +238,12 @@ class _PlaybackPaneState extends State<PlaybackPane> {
     }
 
     _closeYoutube();
-    if (track?.kind == TrackKind.image) {
+    if (track?.kind == TrackKind.menu) {
+      _imageReady = true;
+      _loadingClock.stop();
+      if (!widget.pane.paused) _imageClock.start();
+      if (mounted) setState(() {});
+    } else if (track?.kind == TrackKind.image) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && generation == _generation) {
           unawaited(_prepareImage(track!, generation));
@@ -452,7 +458,7 @@ class _PlaybackPaneState extends State<PlaybackPane> {
       _move(failure: true);
       return;
     }
-    if (track.kind == TrackKind.image &&
+    if ((track.kind == TrackKind.image || track.kind == TrackKind.menu) &&
         _imageClock.elapsed.inSeconds >= track.duration) {
       if (widget.pane.tracks.length > 1) {
         _move();
@@ -567,6 +573,11 @@ class _PlaybackPaneState extends State<PlaybackPane> {
     final video = _video;
     final generation = _generation;
     final Widget media = switch (track.kind) {
+      TrackKind.menu => MenuBoardWidget(
+        apiBaseUrl: track.source,
+        title: track.title,
+        paused: widget.pane.paused,
+      ),
       TrackKind.image => Image(
         image: tvImageProvider(context, NetworkImage(track.source)),
         fit: fit,

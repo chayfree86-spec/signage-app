@@ -609,8 +609,21 @@ try {
     }
     if ($action === 'playlists') {
         if (!array_is_list($body) || count($body) > 250) fail(422, 'Invalid playlist list.');
+        $hasMenu = false;
         foreach ($body as $playlist) {
             if (!is_array($playlist) || !validId($playlist['id'] ?? null) || !is_array($playlist['items'] ?? null)) fail(422, 'Invalid playlist.');
+            foreach ($playlist['items'] as $item) {
+                if (($item['type'] ?? '') === 'menu') {
+                    $hasMenu = true;
+                    $url = $item['url'] ?? '';
+                    if (!is_string($url) || !preg_match('/^https:\/\/\S+$/i', $url)) {
+                        fail(422, 'Menu item requires a valid https:// API URL.');
+                    }
+                }
+            }
+        }
+        if ($hasMenu) {
+            applySchemaMigrations(db());
         }
         respond(relSavePlaylists($body));
     }

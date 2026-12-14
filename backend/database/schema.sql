@@ -69,7 +69,7 @@ CREATE TABLE IF NOT EXISTS playlist_items (
     playlist_id INT UNSIGNED NOT NULL,
     media_id INT UNSIGNED NULL,
     public_id VARCHAR(160) NOT NULL,
-    type ENUM('image','video') NOT NULL DEFAULT 'image',
+    type ENUM('image','video','menu') NOT NULL DEFAULT 'image',
     url VARCHAR(2048) NOT NULL DEFAULT '',
     name VARCHAR(255) NOT NULL DEFAULT '',
     size_bytes BIGINT UNSIGNED NOT NULL DEFAULT 0,
