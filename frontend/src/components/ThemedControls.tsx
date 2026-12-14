@@ -532,21 +532,24 @@ interface ThemedCheckboxProps {
   checked: boolean;
   onChange: (checked: boolean) => void;
   label: string;
+  disabled?: boolean;
+  size?: 'small' | 'regular';
 }
 
-export function ThemedCheckbox({ checked, onChange, label }: ThemedCheckboxProps) {
+export function ThemedCheckbox({ checked, onChange, label, disabled = false, size = 'small' }: ThemedCheckboxProps) {
   return (
     <button
       type="button"
       role="checkbox"
       aria-checked={checked}
       aria-label={label}
+      disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`grid h-4 w-4 shrink-0 cursor-pointer place-items-center rounded-md border transition-all ${
-        checked ? 'border-yellow-500 bg-yellow-500 text-black' : 'border-zinc-700 bg-zinc-950 text-transparent hover:border-zinc-500'
+      className={`grid shrink-0 cursor-pointer place-items-center rounded-md border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-400 disabled:cursor-default disabled:opacity-50 ${size === 'regular' ? 'size-6' : 'size-4'} ${
+        checked ? 'border-yellow-500 bg-yellow-500 text-black' : 'border-zinc-500 bg-zinc-950 text-transparent hover:border-zinc-300'
       }`}
     >
-      <Check size={11} strokeWidth={3.5} />
+      <Check size={size === 'regular' ? 12 : 11} strokeWidth={3} aria-hidden="true" />
     </button>
   );
 }

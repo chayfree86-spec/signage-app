@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { FileWarning, Film, ImagePlus, Trash2, Upload, X } from 'lucide-react';
 import { deleteMediaItem, uploadMediaItem, type MediaItem, type Playlist } from '@/lib/db';
-import { ThemedFileButton } from './ThemedControls';
+import { ThemedCheckbox, ThemedFileButton } from './ThemedControls';
 
 interface Props {
   assets: MediaItem[];
@@ -87,9 +87,12 @@ export default function MediaLibrary({ assets, playlists, reload }: Props) {
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState('');
   const [error, setError] = useState('');
-  const [deleteTarget, setDeleteTarget] = useState<MediaItem | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [deleteTargets, setDeleteTargets] = useState<MediaItem[] | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState('');
+  const [deleteCompleted, setDeleteCompleted] = useState(0);
+  const [deleteFailures, setDeleteFailures] = useState<{ id: string; message: string }[]>([]);
+  const [deleteNotice, setDeleteNotice] = useState('');
   const deleteDialog = useRef<HTMLDialogElement>(null);
   const deleteDialogId = useId();
   const [preview, setPreview] = useState<MediaItem | null>(null);
@@ -107,15 +110,17 @@ export default function MediaLibrary({ assets, playlists, reload }: Props) {
     return true;
   });
   const ratioOptions = Array.from(new Set(Object.values(ratios))).sort();
-  const affectedPlaylists = deleteTarget
-    ? playlists.filter(playlist => playlist.items.some(item => item.id === deleteTarget.id))
-    : [];
+  const selectedAssets = assets.filter(asset => selectedIds.has(asset.id));
+  const hiddenSelectedCount = selectedAssets.length - filtered.filter(asset => selectedIds.has(asset.id)).length;
+  const allVisibleSelected = filtered.length > 0 && filtered.every(asset => selectedIds.has(asset.id));
+  const targetIds = new Set(deleteTargets?.map(asset => asset.id));
+  const affectedPlaylists = playlists.filter(playlist => playlist.items.some(item => targetIds.has(item.id)));
 
   useEffect(() => {
-    if (deleteTarget && deleteDialog.current && !deleteDialog.current.open) {
+    if (deleteTargets && deleteDialog.current && !deleteDialog.current.open) {
       deleteDialog.current.showModal();
     }
-  }, [deleteTarget]);
+  }, [deleteTargets]);
 
   useEffect(() => {
     if (!preview) return;
@@ -148,22 +153,59 @@ export default function MediaLibrary({ assets, playlists, reload }: Props) {
     setUploading(false);
   }
 
+  function selectVisible() {
+    setSelectedIds(previous => {
+      const next = new Set(previous);
+      for (const asset of filtered) {
+        if (allVisibleSelected) next.delete(asset.id);
+        else next.add(asset.id);
+      }
+      return next;
+    });
+  }
+
+  function openDeleteDialog(targets: MediaItem[]) {
+    setDeleteFailures([]);
+    setDeleteTargets(targets);
+  }
+
   function closeDeleteDialog() {
     deleteDialog.current?.close();
-    setDeleteTarget(null);
-    setDeleteError('');
+    setDeleteTargets(null);
+    setDeleteFailures([]);
   }
 
   async function remove() {
-    if (!deleteTarget || deleting) return;
-    setDeleteError('');
+    if (!deleteTargets?.length || deleting) return;
+    setDeleteFailures([]);
+    setDeleteNotice('');
+    setDeleteCompleted(0);
     setDeleting(true);
     try {
-      await deleteMediaItem(deleteTarget.id);
-      closeDeleteDialog();
-      await reload().catch(() => setError('Media deleted. Could not refresh the library.'));
-    } catch (failure) {
-      setDeleteError(failure instanceof Error ? failure.message : 'Could not remove media.');
+      const removed = new Set<string>();
+      const retryTargets: MediaItem[] = [];
+      const failures: { id: string; message: string }[] = [];
+      for (const [index, asset] of deleteTargets.entries()) {
+        try {
+          await deleteMediaItem(asset.id);
+          removed.add(asset.id);
+        } catch (failure) {
+          retryTargets.push(asset);
+          failures.push({ id: asset.id, message: `${asset.name} — ${failure instanceof Error ? failure.message : 'Could not remove media.'}` });
+        }
+        setDeleteCompleted(index + 1);
+      }
+      if (removed.size > 0) {
+        setSelectedIds(previous => new Set([...previous].filter(id => !removed.has(id))));
+        setDeleteNotice(`${removed.size} ${removed.size === 1 ? 'file' : 'files'} deleted.`);
+        await reload().catch(() => setError('Media deleted. Could not refresh the library.'));
+      }
+      if (retryTargets.length > 0) {
+        setDeleteTargets(retryTargets);
+        setDeleteFailures(failures);
+      } else {
+        closeDeleteDialog();
+      }
     } finally {
       setDeleting(false);
     }
@@ -205,6 +247,7 @@ export default function MediaLibrary({ assets, playlists, reload }: Props) {
         </div>
       )}
       {!uploading && progress && <p role="status" className="text-sm text-zinc-300">{progress}</p>}
+      {deleteNotice && <p role="status" className="text-sm text-zinc-300">{deleteNotice}</p>}
       {error && <p role="alert" className="rounded-lg border border-red-700 p-3 text-sm text-red-300">{error}</p>}
       {dragOver && (
         <div className="pointer-events-none fixed inset-3 z-40 grid place-items-center rounded-3xl border-2 border-dashed border-yellow-500 bg-black/70 backdrop-blur-sm">
@@ -308,9 +351,46 @@ export default function MediaLibrary({ assets, playlists, reload }: Props) {
           No files match this filter. Change the type or ratio filter.
         </p>
       )}
+      {assets.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <button
+            type="button"
+            disabled={deleting || filtered.length === 0}
+            onClick={selectVisible}
+            className="min-h-9 rounded-lg border border-zinc-800 px-3 font-medium text-zinc-300 hover:bg-zinc-900 focus-visible:outline-2 focus-visible:outline-yellow-400 disabled:opacity-50"
+          >
+            {allVisibleSelected ? 'Deselect visible' : 'Select visible'}
+          </button>
+          {selectedAssets.length > 0 && (
+            <>
+              <span className="text-zinc-300" role="status">
+                {selectedAssets.length} selected
+                {hiddenSelectedCount > 0 && ` (${hiddenSelectedCount} hidden by filters)`}
+              </span>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setSelectedIds(new Set())}
+                className="min-h-9 rounded-lg px-2 text-zinc-300 hover:bg-zinc-900 focus-visible:outline-2 focus-visible:outline-yellow-400 disabled:opacity-50"
+              >
+                Clear selection
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => openDeleteDialog(selectedAssets)}
+                className="flex min-h-9 items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-3 font-semibold text-red-300 hover:bg-red-500/20 focus-visible:outline-2 focus-visible:outline-red-400 disabled:opacity-50"
+              >
+                <Trash2 size={14} aria-hidden="true" />
+                Delete selected
+              </button>
+            </>
+          )}
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">
         {filtered.map(asset => (
-          <article key={asset.id} className="overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950/60 transition-colors hover:border-zinc-700">
+          <article key={asset.id} className={`overflow-hidden rounded-lg border bg-zinc-950/60 transition-colors ${selectedIds.has(asset.id) ? 'border-yellow-500/70' : 'border-zinc-800 hover:border-zinc-700'}`}>
             <MediaThumb
               key={`${asset.url}:${asset.available}`}
               asset={asset}
@@ -321,11 +401,25 @@ export default function MediaLibrary({ assets, playlists, reload }: Props) {
               onSize={label => setRatios(prev => (prev[asset.id] === label ? prev : { ...prev, [asset.id]: label }))}
             />
             <div className="flex items-center justify-between gap-1.5 p-2">
+              <ThemedCheckbox
+                label={`Select ${asset.name}`}
+                checked={selectedIds.has(asset.id)}
+                disabled={deleting}
+                size="regular"
+                onChange={checked => {
+                  setSelectedIds(previous => {
+                    const next = new Set(previous);
+                    if (checked) next.add(asset.id);
+                    else next.delete(asset.id);
+                    return next;
+                  });
+                }}
+              />
               <span className="min-w-0 truncate text-[11px] text-zinc-300" title={asset.name}>{asset.name}</span>
               <button
-                className="grid h-6 w-6 shrink-0 cursor-pointer place-items-center rounded border border-zinc-700 text-red-300 transition-colors hover:bg-red-500/10 disabled:opacity-40"
+                className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-md border border-zinc-700 text-red-300 transition-colors hover:bg-red-500/10 disabled:opacity-40"
                 disabled={deleting}
-                onClick={() => setDeleteTarget(asset)}
+                onClick={() => openDeleteDialog([asset])}
                 title={`Remove ${asset.name}`}
                 aria-label={`Remove ${asset.name}`}
               >
@@ -336,7 +430,7 @@ export default function MediaLibrary({ assets, playlists, reload }: Props) {
         ))}
       </div>
 
-      {deleteTarget && (
+      {deleteTargets && (
         <dialog
           ref={deleteDialog}
           role="alertdialog"
@@ -353,18 +447,26 @@ export default function MediaLibrary({ assets, playlists, reload }: Props) {
               <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-red-500/25 bg-red-500/10 text-red-400">
                 <Trash2 size={17} aria-hidden="true" />
               </span>
-              Delete media?
+              {deleteTargets.length === 1 ? 'Delete media?' : `Delete ${deleteTargets.length} files?`}
             </h2>
             <div id={`${deleteDialogId}-description`} className="space-y-2 text-sm leading-relaxed text-zinc-300">
-              <p>
-                <strong className="break-all font-medium text-white">{deleteTarget.name}</strong>
-                {' will be permanently deleted from the media library and server.'}
-              </p>
+              <p>{deleteTargets.length === 1 ? 'This file will be' : 'These files will be'} permanently deleted from the media library and server.</p>
+              <ul className="max-h-32 space-y-1 overflow-y-auto rounded-lg border border-zinc-800 p-2.5">
+                {deleteTargets.map(asset => <li key={asset.id} className="break-all font-medium text-white">{asset.name}</li>)}
+              </ul>
               {affectedPlaylists.length > 0 && (
-                <p>It will also be removed from {affectedPlaylists.map(playlist => playlist.name).join(', ')}.</p>
+                <p>{deleteTargets.length === 1 ? 'It will' : 'Selected files will'} also be removed from {affectedPlaylists.map(playlist => playlist.name).join(', ')}.</p>
               )}
             </div>
-            {deleteError && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-200">{deleteError}</p>}
+            {deleting && <p role="status" className="text-sm text-zinc-300">{deleteCompleted} of {deleteTargets.length} processed</p>}
+            {deleteFailures.length > 0 && (
+              <div role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-200">
+                <p>{deleteNotice && `${deleteNotice} `}Could not delete the following:</p>
+                <ul className="mt-1 max-h-32 list-disc overflow-y-auto pl-4">
+                  {deleteFailures.map(({ id, message }) => <li key={id} className="break-words">{message}</li>)}
+                </ul>
+              </div>
+            )}
           </div>
           <div className="flex flex-wrap justify-end gap-2 border-t border-zinc-800 bg-zinc-900/40 px-5 py-4 sm:px-6">
             <button
