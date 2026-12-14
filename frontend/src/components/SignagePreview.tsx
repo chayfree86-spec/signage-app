@@ -115,10 +115,11 @@ export default function SignagePreview({
     setPrevIndex(displayIndex);
     setTransitioning(true);
     setCurrentIndex(targetIndex);
+    const targetDuration = activeMedia[targetIndex]?.transition_duration ?? 500;
     window.setTimeout(() => {
       setTransitioning(false);
       setPrevIndex(null);
-    }, 500);
+    }, targetDuration);
   }, [navigation, activeMedia, displayIndex, settings.youtube_enabled, activeYoutubeItems, currentYoutubeIndex]);
   const currentSlideDuration = currentMedia?.slide_duration || settings.slide_duration;
   const isScreenPlayer = playbackRole === 'screen';
@@ -542,6 +543,7 @@ export default function SignagePreview({
   const getItemTransitionStyle = (index: number): React.CSSProperties => {
     const role = index === displayIndex ? 'active' : index === prevIndex ? 'prev' : 'idle';
     const cutTransition = activeMedia[displayIndex]?.transition_style || transitionStyle;
+    const cutDuration = activeMedia[displayIndex]?.transition_duration ?? 500;
     return {
       width: '100%',
       height: '100%',
@@ -549,7 +551,7 @@ export default function SignagePreview({
       alignItems: 'center',
       justifyContent: 'center',
       userSelect: 'none',
-      ...getSlideTransitionStyle(cutTransition, role, transitioning, 500),
+      ...getSlideTransitionStyle(cutTransition, role, transitioning, cutDuration),
     };
   };
 
@@ -681,14 +683,16 @@ export default function SignagePreview({
   function handleNext() {
     if (activeMedia.length <= 1) return;
     
+    const nextIdx = (displayIndex + 1) % activeMedia.length;
+    const nextDuration = activeMedia[nextIdx]?.transition_duration ?? 500;
     setPrevIndex(displayIndex);
     setTransitioning(true);
-    setCurrentIndex((displayIndex + 1) % activeMedia.length);
+    setCurrentIndex(nextIdx);
     
     setTimeout(() => {
       setTransitioning(false);
       setPrevIndex(null);
-    }, 500); // Match transition duration (500ms)
+    }, nextDuration);
   }
 
   const handleVideoEnded = () => {

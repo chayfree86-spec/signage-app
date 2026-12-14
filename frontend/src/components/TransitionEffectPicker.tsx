@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, RotateCw } from 'lucide-react';
+import { Check, Clock, RotateCw } from 'lucide-react';
 import {
   getSlideTransitionStyle,
   SAMPLE_PREVIEW_SLIDES,
@@ -10,13 +10,23 @@ import {
 // Module-level blob URL cache so images stay instant across re-renders/tab switches
 const previewImageBlobCache = new Map<string, string>();
 
+const EFFECT_SPEED_PRESETS = [300, 500, 800, 1200, 1500, 2000, 3000];
+
 interface Props {
   value: TransitionStyle;
+  durationMs?: number;
   playlistImageUrls: string[];
   onChange: (style: TransitionStyle) => void;
+  onDurationChange?: (durationMs: number) => void;
 }
 
-export default function TransitionEffectPicker({ value, playlistImageUrls, onChange }: Props) {
+export default function TransitionEffectPicker({
+  value,
+  durationMs = 500,
+  playlistImageUrls,
+  onChange,
+  onDurationChange,
+}: Props) {
   const [hoveredStyle, setHoveredStyle] = useState<TransitionStyle | null>(null);
   const [cachedUrls, setCachedUrls] = useState<string[]>([]);
   const [slideIndex, setSlideIndex] = useState(0);
@@ -85,10 +95,10 @@ export default function TransitionEffectPicker({ value, playlistImageUrls, onCha
         timerRef.current = window.setTimeout(() => {
           setPrevIndex(null);
           setTransitioning(false);
-        }, 620);
+        }, durationMs + 70);
       });
     });
-  }, [slideIndex]);
+  }, [slideIndex, durationMs]);
 
   useEffect(() => {
     return () => {
@@ -107,7 +117,8 @@ export default function TransitionEffectPicker({ value, playlistImageUrls, onCha
   }, [activeEffect, triggerPreview]);
 
   return (
-    <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_120px] items-start">
+    <div className="space-y-3">
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_120px] items-start">
       {/* Scrollable Transition List */}
       <div
         role="listbox"
@@ -162,7 +173,7 @@ export default function TransitionEffectPicker({ value, playlistImageUrls, onCha
                 src={src}
                 alt={`Transition preview slide ${idx + 1}`}
                 className="h-full w-full object-cover select-none"
-                style={getSlideTransitionStyle(activeEffect, role, transitioning, 550)}
+                style={getSlideTransitionStyle(activeEffect, role, transitioning, durationMs)}
               />
             );
           })}
@@ -179,6 +190,54 @@ export default function TransitionEffectPicker({ value, playlistImageUrls, onCha
           <RotateCw size={10} /> Replay
         </button>
       </div>
+      </div>
+
+      {onDurationChange && (
+        <div className="space-y-2 rounded-xl border border-zinc-900 bg-zinc-950/60 p-3">
+          <div className="flex items-center justify-between text-xs">
+            <span className="inline-flex items-center gap-1.5 font-medium text-zinc-300">
+              <Clock size={12} className="text-yellow-400" />
+              Effect Duration
+            </span>
+            <span className="font-mono font-semibold text-yellow-400">
+              {(durationMs / 1000).toFixed(1)}s
+            </span>
+          </div>
+
+          <div className="flex flex-wrap gap-1">
+            {EFFECT_SPEED_PRESETS.map(ms => (
+              <button
+                key={ms}
+                type="button"
+                onClick={() => {
+                  onDurationChange(ms);
+                  triggerPreview();
+                }}
+                className={`rounded-lg border px-2 py-1 text-[10px] font-mono font-semibold cursor-pointer transition-colors ${
+                  durationMs === ms
+                    ? 'border-yellow-500 bg-yellow-400 text-black'
+                    : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700 hover:text-white'
+                }`}
+              >
+                {(ms / 1000).toFixed(1)}s
+              </button>
+            ))}
+          </div>
+
+          <input
+            type="range"
+            min={200}
+            max={3000}
+            step={100}
+            value={durationMs}
+            aria-label="Effect duration in milliseconds"
+            onChange={e => onDurationChange(Number(e.target.value))}
+            onMouseUp={triggerPreview}
+            onTouchEnd={triggerPreview}
+            className="w-full accent-yellow-400 cursor-pointer"
+          />
+        </div>
+      )}
     </div>
   );
 }

@@ -123,6 +123,7 @@ function relPlaylistItem(array $row): array
     if ($row['overlay_text_color'] !== null) $item['overlay_text_color'] = $row['overlay_text_color'];
     if ($row['overlay_text_position'] !== null) $item['overlay_text_position'] = $row['overlay_text_position'];
     if (($row['transition_style'] ?? null) !== null) $item['transition_style'] = $row['transition_style'];
+    if (($row['transition_duration'] ?? null) !== null) $item['transition_duration'] = (int) $row['transition_duration'];
     return $item;
 }
 
@@ -147,6 +148,7 @@ function relPlaylistsJson(): array
             'items' => $items,
             'created_at' => gmdate(DATE_ATOM, strtotime($playlist['created_at'])),
             'transition_style' => $playlist['transition_style'],
+            'transition_duration' => isset($playlist['transition_duration']) ? (int) $playlist['transition_duration'] : 500,
         ];
         if ($playlist['schedule_start_date'] !== null) $entry['schedule_start_date'] = $playlist['schedule_start_date'];
         if ($playlist['schedule_end_date'] !== null) $entry['schedule_end_date'] = $playlist['schedule_end_date'];
@@ -345,11 +347,11 @@ function relSavePlaylists(array $playlists): array
         $pdo->exec('DELETE FROM playlist_manager');
 
         $playlistStmt = $pdo->prepare('INSERT INTO playlist_manager
-            (public_id, name, active, is_online, schedule_enabled, schedule_start_date, schedule_end_date, schedule_start_time, schedule_end_time, transition_style, position)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+            (public_id, name, active, is_online, schedule_enabled, schedule_start_date, schedule_end_date, schedule_start_time, schedule_end_time, transition_style, transition_duration, position)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
         $itemStmt = $pdo->prepare('INSERT INTO playlist_items
-            (playlist_id, media_id, public_id, type, url, name, size_bytes, position, active, slide_duration, scale_mode, brightness, contrast, grayscale, blur, rotation, overlay_text, overlay_text_color, overlay_text_position, transition_style)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+            (playlist_id, media_id, public_id, type, url, name, size_bytes, position, active, slide_duration, scale_mode, brightness, contrast, grayscale, blur, rotation, overlay_text, overlay_text_color, overlay_text_position, transition_style, transition_duration)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
         $transitions = [
             'fade-scale', 'fade', 'slide-left', 'slide-right', 'slide-up', 'slide-down',
             'zoom', 'zoom-out', 'ken-burns', 'rotate', 'flip-x', 'flip-y',
@@ -369,6 +371,7 @@ function relSavePlaylists(array $playlists): array
                 $playlist['schedule_start_time'] ?? null,
                 $playlist['schedule_end_time'] ?? null,
                 in_array($playlist['transition_style'] ?? '', $transitions, true) ? $playlist['transition_style'] : 'fade-scale',
+                isset($playlist['transition_duration']) ? max(200, min(5000, (int) $playlist['transition_duration'])) : 500,
                 $pos++,
             ]);
             $playlistId = (int) $pdo->lastInsertId();
@@ -397,6 +400,7 @@ function relSavePlaylists(array $playlists): array
                     $item['overlay_text_color'] ?? null,
                     $item['overlay_text_position'] ?? null,
                     in_array($item['transition_style'] ?? '', $transitions, true) ? $item['transition_style'] : null,
+                    isset($item['transition_duration']) ? max(200, min(5000, (int) $item['transition_duration'])) : null,
                 ]);
             }
         }

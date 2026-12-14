@@ -157,16 +157,16 @@ export default function MediaLibrary({ assets, playlists, reload }: Props) {
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <h2 className="text-lg font-semibold">Media Library</h2>
+          <h2 className="text-base sm:text-lg font-semibold">Media Library</h2>
           <ThemedFileButton
             onFiles={files => void upload(files)}
             accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
             multiple
-            label="Upload images or videos"
+            label="Upload"
             disabled={uploading}
           />
         </div>
-        <p className="text-[11px] text-zinc-500">Drag & drop files here, or click upload. Multiple files supported.</p>
+        <p className="hidden sm:block text-[11px] text-zinc-500">Drag & drop files here, or click upload. Multiple files supported.</p>
       </div>
       {uploading && uploadTotal > 0 && (
         <div className="space-y-1.5" role="status">
@@ -216,8 +216,8 @@ export default function MediaLibrary({ assets, playlists, reload }: Props) {
         </div>
       )}
       {assets.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
-          <div role="radiogroup" aria-label="Filter by type" className="flex gap-1 rounded-xl border border-zinc-800 bg-zinc-950/60 p-1">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2">
+          <div role="radiogroup" aria-label="Filter by type" className="grid grid-cols-3 sm:flex gap-1 rounded-xl border border-zinc-800 bg-zinc-950/60 p-1 w-full sm:w-auto">
             {([
               { value: 'all', label: 'All' },
               { value: 'image', label: 'Images' },
@@ -231,7 +231,7 @@ export default function MediaLibrary({ assets, playlists, reload }: Props) {
                   role="radio"
                   aria-checked={active}
                   onClick={() => setTypeFilter(option.value)}
-                  className={`cursor-pointer rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition-all ${
+                  className={`cursor-pointer rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-center transition-all ${
                     active ? 'bg-yellow-500 text-black' : 'text-zinc-400 hover:bg-zinc-900 hover:text-white'
                   }`}
                 >
@@ -240,37 +240,39 @@ export default function MediaLibrary({ assets, playlists, reload }: Props) {
               );
             })}
           </div>
-          <div role="radiogroup" aria-label="Filter by ratio" className="flex flex-wrap gap-1 rounded-xl border border-zinc-800 bg-zinc-950/60 p-1">
-            <button
-              type="button"
-              role="radio"
-              aria-checked={ratioFilter === 'all'}
-              onClick={() => setRatioFilter('all')}
-              className={`cursor-pointer rounded-lg px-2.5 py-1.5 font-mono text-[11px] font-bold transition-all ${
-                ratioFilter === 'all' ? 'bg-yellow-500 text-black' : 'text-zinc-400 hover:bg-zinc-900 hover:text-white'
-              }`}
-            >
-              All ratios
-            </button>
-            {ratioOptions.map(ratio => {
-              const active = ratioFilter === ratio;
-              return (
-                <button
-                  key={ratio}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => setRatioFilter(ratio)}
-                  className={`cursor-pointer rounded-lg px-2.5 py-1.5 font-mono text-[11px] font-bold transition-all ${
-                    active ? 'bg-yellow-500 text-black' : 'text-zinc-400 hover:bg-zinc-900 hover:text-white'
-                  }`}
-                >
-                  {ratio}
-                </button>
-              );
-            })}
+          <div className="flex items-center justify-between gap-2 w-full sm:w-auto">
+            <div role="radiogroup" aria-label="Filter by ratio" className="flex min-w-0 flex-1 sm:flex-initial items-center gap-1 overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-950/60 p-1 scrollbar-none">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={ratioFilter === 'all'}
+                onClick={() => setRatioFilter('all')}
+                className={`shrink-0 cursor-pointer rounded-lg px-2.5 py-1.5 font-mono text-[11px] font-bold transition-all ${
+                  ratioFilter === 'all' ? 'bg-yellow-500 text-black' : 'text-zinc-400 hover:bg-zinc-900 hover:text-white'
+                }`}
+              >
+                All ratios
+              </button>
+              {ratioOptions.map(ratio => {
+                const active = ratioFilter === ratio;
+                return (
+                  <button
+                    key={ratio}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => setRatioFilter(ratio)}
+                    className={`shrink-0 cursor-pointer rounded-lg px-2.5 py-1.5 font-mono text-[11px] font-bold transition-all ${
+                      active ? 'bg-yellow-500 text-black' : 'text-zinc-400 hover:bg-zinc-900 hover:text-white'
+                    }`}
+                  >
+                    {ratio}
+                  </button>
+                );
+              })}
+            </div>
+            <span className="shrink-0 text-[11px] text-zinc-500">{filtered.length}/{assets.length}</span>
           </div>
-          <span className="text-[11px] text-zinc-500">{filtered.length} of {assets.length} files</span>
         </div>
       )}
       {assets.length > 0 && filtered.length === 0 && (
@@ -278,7 +280,7 @@ export default function MediaLibrary({ assets, playlists, reload }: Props) {
           No files match this filter. Change the type or ratio filter.
         </p>
       )}
-      <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">
         {filtered.map(asset => (
           <article key={asset.id} className="overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950/60 transition-colors hover:border-zinc-700">
             <MediaThumb asset={asset} onOpen={() => setPreview(asset)} onSize={label => setRatios(prev => (prev[asset.id] === label ? prev : { ...prev, [asset.id]: label }))} />

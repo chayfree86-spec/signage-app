@@ -302,8 +302,8 @@ export default function ScreenLayoutControl({ playlists, assets, activeItems, se
     <div className="w-full">
       {error && <p role="alert" className="mb-3 text-xs text-amber-300">{error}</p>}
 
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <div className="min-w-0 space-y-3">
+      <div className="grid items-start gap-4 sm:gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="order-2 lg:order-1 min-w-0 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-900 pb-3">
             <div className="flex flex-wrap items-center gap-2.5">
               <LayoutTemplate size={16} className="text-yellow-400" />
@@ -355,7 +355,7 @@ export default function ScreenLayoutControl({ playlists, assets, activeItems, se
             </div>
 
             {draft.mode === 'split' && (
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 xl:grid-cols-2">
                 <WindowPicker
                   title="Top window"
                   value={draft.topWindow ?? defaultTop}
@@ -406,7 +406,17 @@ export default function ScreenLayoutControl({ playlists, assets, activeItems, se
                   </div>
                 </div>
                 <Field label={streamType === 'youtube' ? 'YouTube link or video ID' : 'HLS manifest URL'}>
-                  <input className={field} value={sourceInput} onChange={event => setSourceInput(event.target.value)} placeholder={streamType === 'youtube' ? 'https://www.youtube.com/live/…' : 'https://your-stream.example/live.m3u8'} />
+                  <input
+                  className={field}
+                  type="url"
+                  inputMode="url"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  value={sourceInput}
+                  onChange={event => setSourceInput(event.target.value)}
+                  placeholder={streamType === 'youtube' ? 'https://www.youtube.com/live/…' : 'https://your-stream.example/live.m3u8'}
+                />
                 </Field>
               </div>
             )}
@@ -439,7 +449,7 @@ export default function ScreenLayoutControl({ playlists, assets, activeItems, se
               </div>
             )}
 
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3 xl:grid-cols-2">
               <Field label="Shop media">
                 <ThemedSelect
                   value={draft.shop ? `${draft.shop.kind}:${draft.shop.id}` : ''}
@@ -485,8 +495,8 @@ export default function ScreenLayoutControl({ playlists, assets, activeItems, se
               </div>
             </div>
 
-            <div className="flex flex-wrap items-end gap-3">
-              <div className="min-w-44 flex-1">
+            <div className="flex flex-col sm:flex-row sm:items-end gap-3">
+              <div className="min-w-0 w-full flex-1">
                 <Field label={`TV player volume · ${playerVolume}%`}>
                   <input
                     type="range"
@@ -514,9 +524,9 @@ export default function ScreenLayoutControl({ playlists, assets, activeItems, se
             </div>
 
             <div className="flex flex-wrap gap-2 border-t border-zinc-900 pt-3">
-              <button type="button" className={`${primary} aria-disabled:opacity-40`} aria-disabled={pendingDisabled} onClick={() => mutate(current => ({ ...current, override: validatedDraft(getActiveLayout(current, Date.now()).layout) }), 'Manual layout published.')}>Apply Now</button>
-              <button className={secondary} disabled={pendingDisabled} onClick={() => mutate(current => ({ ...current, defaultLayout: validatedDraft() }), 'Default layout published.')}>Set as Default</button>
-              <button className={secondary} disabled={pendingDisabled || !config.override} onClick={() => mutate(current => ({ ...current, override: null }), 'Schedule resumed.')}>Resume Schedule</button>
+              <button type="button" className={`${primary} flex-1 sm:flex-none aria-disabled:opacity-40`} aria-disabled={pendingDisabled} onClick={() => mutate(current => ({ ...current, override: validatedDraft(getActiveLayout(current, Date.now()).layout) }), 'Manual layout published.')}>Apply Now</button>
+              <button className={`${secondary} flex-1 sm:flex-none`} disabled={pendingDisabled} onClick={() => mutate(current => ({ ...current, defaultLayout: validatedDraft() }), 'Default layout published.')}>Set as Default</button>
+              <button className={`${secondary} w-full sm:w-auto`} disabled={pendingDisabled || !config.override} onClick={() => mutate(current => ({ ...current, override: null }), 'Schedule resumed.')}>Resume Schedule</button>
             </div>
           </div>
 
@@ -538,7 +548,7 @@ export default function ScreenLayoutControl({ playlists, assets, activeItems, se
             </button>
             {showSchedule && (
               <div className="space-y-3 border-t border-zinc-900 p-4">
-                <div className="grid items-end gap-3 md:grid-cols-[1fr_1fr_auto]">
+                <div className="grid items-end gap-3 xl:grid-cols-[1fr_1fr_auto]">
                   <Field label="Starts"><ThemedDateTimePicker value={startInput} onChange={setStartInput} label="Schedule starts" /></Field>
                   <Field label="Ends"><ThemedDateTimePicker value={endInput} onChange={setEndInput} label="Schedule ends" /></Field>
                   <button className={primary} disabled={pendingDisabled} onClick={() => mutate(current => ({
@@ -595,7 +605,7 @@ export default function ScreenLayoutControl({ playlists, assets, activeItems, se
           </section>
         </div>
 
-        <div className="mx-auto w-full max-w-[320px] lg:mx-0 lg:w-full lg:max-w-none lg:sticky lg:top-20 lg:h-[calc(100dvh-6.5rem)]">
+        <div className="order-1 lg:order-2 mx-auto w-full max-w-[260px] sm:max-w-[300px] lg:mx-0 lg:w-full lg:max-w-none lg:sticky lg:top-20 lg:h-[calc(100dvh-6.5rem)]">
           <div className="flex flex-col rounded-2xl border border-zinc-900 bg-zinc-950/50 p-3 lg:h-full">
             <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
               <h3 className="text-xs font-semibold text-zinc-200">{draftPreview ? 'Layout Preview' : 'Live TV Preview'}</h3>

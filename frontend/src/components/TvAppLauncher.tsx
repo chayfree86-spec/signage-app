@@ -134,23 +134,23 @@ export default function TvAppLauncher() {
 
   return (
     <section className="space-y-4" aria-label="TV app launcher">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-900 pb-3">
-        <div>
+      <div className="space-y-1 border-b border-zinc-900 pb-3">
+        <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-yellow-400">
             <MonitorSmartphone size={17} />
             <h2 className="text-sm font-semibold text-white">TV App Launcher</h2>
           </div>
-          <p className="mt-0.5 text-[11px] text-zinc-500">
-            Opens an app that is already installed on the Android TV. Streaming apps keep their own login on the TV.
-          </p>
+          <button
+            type="button"
+            onClick={scan}
+            className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-900 hover:text-white transition-colors"
+          >
+            <RefreshCw size={12} /> Rescan
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={scan}
-          className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-900 hover:text-white transition-colors"
-        >
-          <RefreshCw size={12} /> Rescan
-        </button>
+        <p className="text-[11px] text-zinc-500">
+          Opens an app that is already installed on the Android TV. Streaming apps keep their own login on the TV.
+        </p>
       </div>
 
       {!bridgeReady && (
@@ -159,7 +159,7 @@ export default function TvAppLauncher() {
         </p>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-3 xl:grid-cols-4">
         {TV_APPS.map(app => {
           const ready = bridgeReady && installed[app.id];
           const visual = APP_VISUALS[app.id];
@@ -169,14 +169,14 @@ export default function TvAppLauncher() {
               type="button"
               disabled={!ready}
               onClick={() => open(app)}
-              className={`group flex items-center justify-between gap-3 rounded-2xl border p-3.5 text-left transition-all ${
+              className={`group flex items-center justify-between gap-2 sm:gap-3 rounded-2xl border p-2.5 sm:p-3.5 text-left transition-all ${
                 ready
                   ? `cursor-pointer border-zinc-800 bg-zinc-950/70 hover:bg-zinc-950 ${visual?.accentBorder ?? 'hover:border-yellow-500/40'}`
                   : 'cursor-not-allowed border-zinc-900 bg-zinc-950/40'
               }`}
             >
-              <div className="flex min-w-0 items-center gap-3">
-                <div className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl border ${visual?.badgeClass ?? 'bg-zinc-900 border-zinc-800 text-zinc-300'}`}>
+              <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+                <div className={`grid h-9 w-9 sm:h-10 sm:w-10 shrink-0 place-items-center rounded-xl border ${visual?.badgeClass ?? 'bg-zinc-900 border-zinc-800 text-zinc-300'}`}>
                   {visual?.icon ?? <MonitorSmartphone size={18} />}
                 </div>
                 <div className="min-w-0">
@@ -185,11 +185,11 @@ export default function TvAppLauncher() {
                     ready ? 'text-emerald-400' : 'text-zinc-500'
                   }`}>
                     {ready && <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />}
-                    {bridgeReady ? (installed[app.id] ? 'Installed on TV' : 'Not installed') : 'TV app only'}
+                    {bridgeReady ? (installed[app.id] ? 'Installed' : 'Not installed') : 'TV app only'}
                   </span>
                 </div>
               </div>
-              <ExternalLink size={14} className={ready ? 'shrink-0 text-zinc-400 group-hover:text-white transition-colors' : 'shrink-0 text-zinc-700'} />
+              <ExternalLink size={14} className={`hidden sm:block ${ready ? 'shrink-0 text-zinc-400 group-hover:text-white transition-colors' : 'shrink-0 text-zinc-700'}`} />
             </button>
           );
         })}

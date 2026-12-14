@@ -22,6 +22,7 @@ export interface MediaItem {
   overlay_text_color?: string;
   overlay_text_position?: 'top' | 'middle' | 'bottom';
   transition_style?: TransitionStyle;
+  transition_duration?: number;
 }
 
 export interface Playlist {
@@ -37,6 +38,7 @@ export interface Playlist {
   items: MediaItem[];
   created_at: string;
   transition_style?: TransitionStyle;
+  transition_duration?: number;
 }
 
 export interface YouTubeItem {

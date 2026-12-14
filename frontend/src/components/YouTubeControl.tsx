@@ -775,7 +775,7 @@ export default function YouTubeControl({ url, playlistsData, enabled, mute, loop
           </div>
         </div>
 
-        <div role="group" aria-label="YouTube playback controls" className="flex max-w-full items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
+        <div role="group" aria-label="YouTube playback controls" className="grid grid-cols-2 sm:flex w-full sm:w-auto max-w-full sm:flex-wrap items-center gap-2">
           <button
             onClick={handleSyncNow}
             disabled={syncingNow}
@@ -861,9 +861,10 @@ export default function YouTubeControl({ url, playlistsData, enabled, mute, loop
           }}
           aria-label="Create New Playlist"
           title="Create New Playlist"
-          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-red-500 text-white hover:bg-red-400 transition-colors focus-visible:outline-2 focus-visible:outline-red-400 cursor-pointer"
+          className="col-span-2 sm:col-span-1 inline-flex h-10 w-full sm:w-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-red-500 text-white hover:bg-red-400 transition-colors focus-visible:outline-2 focus-visible:outline-red-400 cursor-pointer"
         >
           <FolderPlus size={16} />
+          <span className="sm:hidden text-xs font-semibold">Create New Playlist</span>
         </button>
         </div>
       </div>
@@ -955,6 +956,8 @@ export default function YouTubeControl({ url, playlistsData, enabled, mute, loop
                     <img
                       src={`https://img.youtube.com/vi/${videoId}/mqdefault.jpg`}
                       alt={`Channel #${index + 1} preview`}
+                      loading="lazy"
+                      decoding="async"
                       className="absolute inset-0 h-full w-full object-cover"
                     />
                   ) : (
@@ -1003,7 +1006,11 @@ export default function YouTubeControl({ url, playlistsData, enabled, mute, loop
                         <Link2 size={11} />
                       </div>
                       <input
-                        type="text"
+                        type="url"
+                        inputMode="url"
+                        autoCorrect="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
                         value={focusedItemId === item.id ? currentInput : (item.url ? (item.title || currentInput) : currentInput)}
                         onFocus={() => setFocusedItemId(item.id)}
                         onChange={(e) => handleInputChange(item.id, e.target.value)}

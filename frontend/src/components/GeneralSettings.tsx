@@ -79,14 +79,14 @@ export default function GeneralSettings({ slideDuration, mute, onUpdate, onTrigg
 
         {/* Audio & Preview Card */}
         <div className="flex flex-col justify-between space-y-3 rounded-2xl border border-zinc-900 bg-zinc-950/40 p-4">
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-zinc-900 bg-zinc-950/60 p-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-zinc-900 bg-zinc-950/60 p-3">
             <div className="flex items-center gap-2.5">
-              <div className={`grid h-9 w-9 place-items-center rounded-lg border ${
+              <div className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg border ${
                 mute ? 'border-red-500/30 bg-red-500/10 text-red-400' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
               }`}>
                 {mute ? <VolumeX size={16} /> : <Volume2 size={16} />}
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs font-semibold text-white">Default Playback Audio</p>
                 <p className="text-[11px] text-zinc-500">{mute ? 'Currently muted by default' : 'Audio enabled by default'}</p>
               </div>
@@ -94,18 +94,18 @@ export default function GeneralSettings({ slideDuration, mute, onUpdate, onTrigg
             <button
               type="button"
               onClick={() => void onUpdate({ mute: !mute })}
-              className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-900 cursor-pointer transition-colors"
+              className="w-full sm:w-auto rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-900 cursor-pointer transition-colors"
             >
               {mute ? 'Unmute' : 'Mute'}
             </button>
           </div>
 
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-zinc-900 bg-zinc-950/60 p-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-zinc-900 bg-zinc-950/60 p-3">
             <div className="flex items-center gap-2.5">
-              <div className="grid h-9 w-9 place-items-center rounded-lg border border-zinc-800 bg-zinc-900/60 text-yellow-400">
+              <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-zinc-800 bg-zinc-900/60 text-yellow-400">
                 <Monitor size={16} />
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs font-semibold text-white">Active Playlist Preview</p>
                 <p className="text-[11px] text-zinc-500">Simulate fullscreen playback in browser</p>
               </div>
@@ -113,7 +113,7 @@ export default function GeneralSettings({ slideDuration, mute, onUpdate, onTrigg
             <button
               type="button"
               onClick={onTriggerFullscreen}
-              className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-900 cursor-pointer transition-colors"
+              className="w-full sm:w-auto rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-900 cursor-pointer transition-colors"
             >
               Preview
             </button>

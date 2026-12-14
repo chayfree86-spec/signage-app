@@ -145,7 +145,7 @@ function SortablePlaylistMediaCard({
     <div
       ref={setNodeRef}
       style={style}
-      className={`group relative flex w-40 shrink-0 flex-col gap-2 p-2.5 rounded-2xl transition-all select-none overflow-hidden ${
+      className={`group relative flex w-full sm:w-40 shrink-0 flex-col gap-2 p-2.5 rounded-2xl transition-all select-none overflow-hidden ${
         isPlaying
           ? 'bg-yellow-500/5 border border-yellow-500/50 ring-1 ring-yellow-500/20'
           : item.active 
@@ -207,7 +207,7 @@ function SortablePlaylistMediaCard({
       {/* Clip Thumbnail */}
       <div 
         onClick={() => onEditImage(item)}
-        className={`relative h-24 w-full bg-black rounded-xl overflow-hidden border flex items-center justify-center cursor-pointer hover:border-yellow-500/60 transition-all group/thumb ${
+        className={`relative h-32 sm:h-24 w-full bg-black rounded-xl overflow-hidden border flex items-center justify-center cursor-pointer hover:border-yellow-500/60 transition-all group/thumb ${
           isPlaying ? 'border-yellow-500' : 'border-zinc-800'
         }`}
       >
@@ -219,7 +219,7 @@ function SortablePlaylistMediaCard({
             </div>
           </>
         ) : (
-          <img src={item.url} alt={item.name} className="w-full h-full object-cover group-hover/thumb:scale-105 transition-transform" />
+          <img src={item.url} alt={item.name} loading="lazy" decoding="async" className="w-full h-full object-cover group-hover/thumb:scale-105 transition-transform" />
         )}
         {isPlaying && (
           <div className="absolute top-1 left-1 z-10 px-1.5 py-0.5 rounded bg-emerald-500/90 text-[7px] font-black text-white tracking-widest uppercase flex items-center gap-0.5">
@@ -491,6 +491,7 @@ export default function PlaylistManager({
     prevUrl: string;
     nextUrl: string;
     style: TransitionStyle;
+    durationMs: number;
   } | null>(null);
   const [durationEditor, setDurationEditor] = useState<{
     itemId: string;
@@ -866,26 +867,27 @@ export default function PlaylistManager({
     onPlaylistsChange(updated);
   };
 
-  const handleApplyCutTransition = (itemId: string, style: TransitionStyle) => {
+  const handleApplyCutTransition = (itemId: string, style: TransitionStyle, durationMs: number) => {
     if (!selectedPlaylistId) return;
     const updated = playlists.map(p => {
       if (p.id !== selectedPlaylistId) return p;
       return {
         ...p,
-        items: p.items.map(item => (item.id === itemId ? { ...item, transition_style: style } : item)),
+        items: p.items.map(item => (item.id === itemId ? { ...item, transition_style: style, transition_duration: durationMs } : item)),
       };
     });
     onPlaylistsChange(updated);
   };
 
-  const handleApplyAllTransitions = (style: TransitionStyle) => {
+  const handleApplyAllTransitions = (style: TransitionStyle, durationMs: number) => {
     if (!selectedPlaylistId) return;
     const updated = playlists.map(p => {
       if (p.id !== selectedPlaylistId) return p;
       return {
         ...p,
         transition_style: style,
-        items: p.items.map(item => ({ ...item, transition_style: undefined })),
+        transition_duration: durationMs,
+        items: p.items.map(item => ({ ...item, transition_style: undefined, transition_duration: undefined })),
       };
     });
     onPlaylistsChange(updated);
@@ -1175,7 +1177,7 @@ export default function PlaylistManager({
         <div className="space-y-4">
           
           {/* Top Video Mixing Studio Toolbar */}
-          <div className="sticky top-[68px] z-20 flex flex-wrap items-center justify-between gap-3 border-b border-zinc-900 bg-black/90 backdrop-blur-md py-3">
+          <div className="sticky top-[60px] sm:top-[68px] z-20 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 border-b border-zinc-900 bg-black/90 backdrop-blur-md py-2.5 sm:py-3">
             <div className="flex min-w-0 items-center gap-2.5">
               <IconTip label="Back to playlists" align="left">
                 <button
@@ -1407,7 +1409,7 @@ export default function PlaylistManager({
                 items={managedPlaylist?.items || []}
                 strategy={rectSortingStrategy}
               >
-                <div className="flex flex-wrap items-stretch gap-x-1.5 gap-y-4 pt-1">
+                <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch gap-y-2 sm:gap-x-1.5 sm:gap-y-4 pt-1">
                   {(() => {
                     let elapsed = 0;
                     const items = managedPlaylist?.items || [];
@@ -1416,11 +1418,12 @@ export default function PlaylistManager({
                       if (item.type === 'image') elapsed += item.slide_duration || 8;
                       const nextItem = items.length > 1 ? items[(idx + 1) % items.length] : null;
                       const cutStyle = (nextItem?.transition_style || managedPlaylist?.transition_style || 'fade-scale') as TransitionStyle;
-                      const hasCustomCut = Boolean(nextItem?.transition_style);
+                      const cutDurationMs = nextItem?.transition_duration ?? managedPlaylist?.transition_duration ?? 500;
+                      const hasCustomCut = Boolean(nextItem?.transition_style || nextItem?.transition_duration);
 
                       return (
                         <React.Fragment key={item.id}>
-                          <div className="flex flex-col gap-1 shrink-0">
+                          <div className="flex flex-col gap-1 w-full sm:w-auto shrink-0">
                             <span className="px-1 font-mono text-[9px] text-zinc-500">{startLabel}</span>
                             <SortablePlaylistMediaCard
                               item={item}
@@ -1440,8 +1443,8 @@ export default function PlaylistManager({
                           </div>
 
                           {nextItem && (
-                            <div className="flex flex-col justify-center pt-4 shrink-0">
-                              <IconTip label={`${idx === items.length - 1 ? 'Loop cut' : 'Cut effect'}: ${shortTransitionLabel(cutStyle)}`}>
+                            <div className="flex items-center justify-center sm:pt-4 shrink-0">
+                              <IconTip label={`${idx === items.length - 1 ? 'Loop cut' : 'Cut effect'}: ${shortTransitionLabel(cutStyle)} (${(cutDurationMs / 1000).toFixed(1)}s)`}>
                                 <button
                                   type="button"
                                   onClick={() => setCutEditor({
@@ -1449,20 +1452,22 @@ export default function PlaylistManager({
                                     prevUrl: item.type === 'image' ? item.url : '',
                                     nextUrl: nextItem.type === 'image' ? nextItem.url : '',
                                     style: cutStyle,
+                                    durationMs: cutDurationMs,
                                   })}
                                   aria-label={`Set transition effect (${shortTransitionLabel(cutStyle)})`}
-                                  className="group/cut flex flex-col items-center justify-center gap-1 px-0.5 cursor-pointer"
+                                  className="group/cut flex flex-row sm:flex-col items-center justify-center gap-2 sm:gap-1 rounded-xl border border-zinc-900 sm:border-0 bg-zinc-950/60 sm:bg-transparent px-3 py-1.5 sm:px-0.5 sm:py-0 cursor-pointer"
                                 >
-                                  <div className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-colors ${
+                                  <div className={`flex h-7 w-7 sm:h-9 sm:w-9 items-center justify-center rounded-lg sm:rounded-xl border transition-colors ${
                                     hasCustomCut
                                       ? 'border-yellow-500/50 bg-yellow-500/15 text-yellow-400'
                                       : 'border-zinc-800 bg-zinc-950 text-zinc-400 group-hover/cut:border-yellow-500/50 group-hover/cut:text-yellow-400'
                                   }`}>
                                     <Layers size={14} />
                                   </div>
-                                  <span className="max-w-[58px] truncate rounded bg-zinc-950 px-1 py-0.5 text-[9px] font-medium text-zinc-400 group-hover/cut:text-yellow-300">
+                                  <span className="sm:max-w-[58px] truncate rounded bg-zinc-950 px-1 py-0.5 text-[10px] sm:text-[9px] font-medium text-zinc-300 sm:text-zinc-400 group-hover/cut:text-yellow-300">
                                     {shortTransitionLabel(cutStyle)}
                                   </span>
+                                  <span className="text-[10px] sm:text-[8px] font-mono text-zinc-500 sm:text-zinc-600">{(cutDurationMs / 1000).toFixed(1)}s</span>
                                 </button>
                               </IconTip>
                             </div>
@@ -1473,7 +1478,7 @@ export default function PlaylistManager({
                   })()}
 
                   {/* Add Placeholder Tile at End of Timeline */}
-                  <div className="flex flex-col gap-1 shrink-0">
+                  <div className="flex flex-col gap-1 w-full sm:w-auto shrink-0">
                     <span className="px-1 font-mono text-[9px] text-zinc-600">+ Add</span>
                     <IconTip label="Click or drop files to add to timeline" align="right">
                       <button
@@ -1481,7 +1486,7 @@ export default function PlaylistManager({
                         onClick={() => filePickerRef.current?.click()}
                         disabled={isUploading}
                         aria-label="Add media to timeline"
-                        className="flex h-full min-h-[170px] w-40 shrink-0 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-zinc-800 bg-zinc-950/30 text-zinc-400 hover:border-yellow-500/50 hover:bg-yellow-500/5 hover:text-yellow-400 transition-colors cursor-pointer"
+                        className="flex h-full min-h-[84px] sm:min-h-[170px] w-full sm:w-40 shrink-0 flex-row sm:flex-col items-center justify-center gap-3 sm:gap-2 rounded-2xl border border-dashed border-zinc-800 bg-zinc-950/30 text-zinc-400 hover:border-yellow-500/50 hover:bg-yellow-500/5 hover:text-yellow-400 transition-colors cursor-pointer"
                       >
                         {isUploading ? (
                           <Loader2 size={18} className="animate-spin text-yellow-400" />
@@ -1490,8 +1495,8 @@ export default function PlaylistManager({
                             <Plus size={16} />
                           </span>
                         )}
-                        <span className="text-[11px] font-semibold">Add Media</span>
-                        <span className="text-[9px] text-zinc-600">Drop or click</span>
+                        <span className="text-xs sm:text-[11px] font-semibold">Add Media</span>
+                        <span className="hidden sm:inline text-[9px] text-zinc-600">Drop or click</span>
                       </button>
                     </IconTip>
                   </div>
@@ -1543,7 +1548,7 @@ export default function PlaylistManager({
                             {asset.type === 'video' ? (
                               <video src={asset.url} className="w-full h-full object-cover" muted />
                             ) : (
-                              <img src={asset.url} alt={asset.name} className="w-full h-full object-cover" />
+                              <img src={asset.url} alt={asset.name} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                             )}
                           </div>
                           <div className="flex-1 min-w-0">
@@ -1614,7 +1619,7 @@ export default function PlaylistManager({
               <div className="space-y-3">
                 <div className="space-y-2 rounded-xl bg-zinc-950/50 border border-zinc-900 p-3">
                   <span className="text-[10px] text-zinc-400 font-semibold uppercase tracking-wider">Play Dates</span>
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div className="flex flex-col gap-1">
                       <label className="text-[10px] text-zinc-500">Start Date</label>
                       <ThemedCalendar
@@ -1636,7 +1641,7 @@ export default function PlaylistManager({
 
                 <div className="space-y-2 rounded-xl bg-zinc-950/50 border border-zinc-900 p-3">
                   <span className="text-[10px] text-zinc-400 font-semibold uppercase tracking-wider">Play Hours</span>
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div className="flex flex-col gap-1">
                       <label className="text-[10px] text-zinc-500">From Time</label>
                       <ThemedTimePicker
@@ -1695,10 +1700,12 @@ export default function PlaylistManager({
 
             <TransitionEffectPicker
               value={managedPlaylist.transition_style || 'fade-scale'}
+              durationMs={managedPlaylist.transition_duration ?? 500}
               playlistImageUrls={managedPlaylist.items
                 .filter(item => item.type === 'image' && item.url)
                 .map(item => item.url)}
-              onChange={style => handleApplyAllTransitions(style)}
+              onChange={style => handleApplyAllTransitions(style, managedPlaylist.transition_duration ?? 500)}
+              onDurationChange={ms => handleApplyAllTransitions(managedPlaylist.transition_style || 'fade-scale', ms)}
             />
 
             <div className="flex justify-end border-t border-zinc-900 pt-3">
@@ -1734,8 +1741,10 @@ export default function PlaylistManager({
 
             <TransitionEffectPicker
               value={cutEditor.style}
+              durationMs={cutEditor.durationMs}
               playlistImageUrls={[cutEditor.prevUrl, cutEditor.nextUrl].filter(Boolean)}
               onChange={style => setCutEditor(prev => (prev ? { ...prev, style } : null))}
+              onDurationChange={durationMs => setCutEditor(prev => (prev ? { ...prev, durationMs } : null))}
             />
 
             <div className="flex flex-wrap items-center justify-end gap-2 border-t border-zinc-900 pt-3">
@@ -1749,7 +1758,7 @@ export default function PlaylistManager({
               <button
                 type="button"
                 onClick={() => {
-                  handleApplyAllTransitions(cutEditor.style);
+                  handleApplyAllTransitions(cutEditor.style, cutEditor.durationMs);
                   setCutEditor(null);
                 }}
                 className="px-3.5 py-2 rounded-xl border border-yellow-500/40 bg-yellow-500/10 text-xs font-semibold text-yellow-400 hover:bg-yellow-500 hover:text-black cursor-pointer transition-colors"
@@ -1759,7 +1768,7 @@ export default function PlaylistManager({
               <button
                 type="button"
                 onClick={() => {
-                  handleApplyCutTransition(cutEditor.itemId, cutEditor.style);
+                  handleApplyCutTransition(cutEditor.itemId, cutEditor.style, cutEditor.durationMs);
                   setCutEditor(null);
                 }}
                 className="px-4 py-2 rounded-xl bg-yellow-400 text-xs font-bold text-black hover:bg-yellow-300 cursor-pointer transition-colors"
