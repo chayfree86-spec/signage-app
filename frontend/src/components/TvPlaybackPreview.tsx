@@ -131,15 +131,20 @@ export default function TvPlaybackPreview({ report, sampledAt, fallbackUrl, spli
       const track = report?.tracks.find(item => item.region === region);
       const fixedHeight = regions.length === 2 && singleWide && wide(track?.kind);
       const url = track && mediaUrl(track);
+      const photo = track?.kind === 'image' && url ? { url, title: track.title } : null;
       const style: CSSProperties = {
-        objectFit: track?.fit === 'contain' ? 'contain' : track?.fit === 'stretch' ? 'fill' : 'cover',
+        objectFit: track?.kind === 'image' || track?.fit === 'contain'
+          ? 'contain'
+          : track?.fit === 'stretch' ? 'fill' : 'cover',
         transform: track?.rotation ? `rotate(${track.rotation}deg)` : undefined,
       };
       const youtube = track?.kind === 'youtube' && /^[\w-]{11}$/.test(track.media ?? '');
       return <section key={region} className={`flex min-h-0 w-full flex-col ${fixedHeight ? 'shrink-0' : 'flex-1'} ${regions.length === 2 && region === 'top' ? 'border-b border-zinc-800' : ''}`}>
-        <div className={`min-h-0 overflow-hidden ${fixedHeight ? 'aspect-video' : 'flex-1'}`}>
+        <div className={`min-h-0 overflow-hidden ${fixedHeight ? 'aspect-video' : 'flex-1'} ${photo ? 'grid place-items-center bg-zinc-900 [container-type:size]' : ''}`}>
         {track && youtube && <div className="flex h-full items-center"><div className="aspect-video w-full"><YoutubeMirror key={track.media} track={track} sampledAt={sampledAt} /></div></div>}
-        {track?.kind === 'image' && url && <ImageMirror url={url} title={track.title} style={style} />}
+        {photo && <div className="aspect-[9/16] w-full max-w-[56.25cqh] overflow-hidden bg-zinc-950 ring-1 ring-zinc-700">
+          <ImageMirror url={photo.url} title={photo.title} style={style} />
+        </div>}
         {track && (track.kind === 'video' || track.kind === 'hls') && url && <VideoMirror key={url} track={track} sampledAt={sampledAt} url={url} style={style} />}
           {(!track || (!youtube && !url)) && <div className="grid h-full place-items-center p-3 text-xs text-zinc-400">{track?.title ?? 'Waiting for TV playback'}</div>}
         </div>
