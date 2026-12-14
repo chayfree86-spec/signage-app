@@ -212,6 +212,13 @@ const MIME_EXTENSIONS = [
 
 const MEDIA_FILENAME_PATTERN = '/^[a-f0-9]{64}\.(jpg|png|webp|gif|mp4|webm|mov)$/D';
 
+function mediaFileAvailable(string $name): bool
+{
+    if (!preg_match(MEDIA_FILENAME_PATTERN, $name)) return false;
+    $path = uploadDir() . '/' . $name;
+    return is_file($path) && is_readable($path);
+}
+
 function withMediaWriteLock(callable $write): mixed
 {
     $pdo = db();

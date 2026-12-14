@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Film, ImagePlus, Trash2, Upload, X } from 'lucide-react';
+import { FileWarning, Film, ImagePlus, Trash2, Upload, X } from 'lucide-react';
 import { deleteMediaItem, uploadMediaItem, type MediaItem, type Playlist } from '@/lib/db';
 import { ThemedFileButton } from './ThemedControls';
 
@@ -30,6 +30,8 @@ function ratioLabel(width: number, height: number): string {
 
 function MediaThumb({ asset, onOpen, onSize }: { asset: MediaItem; onOpen: () => void; onSize: (label: string) => void }) {
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const unavailable = asset.available === false || loadFailed;
   const label = size ? ratioLabel(size.w, size.h) : '';
 
   useEffect(() => {
@@ -43,13 +45,19 @@ function MediaThumb({ asset, onOpen, onSize }: { asset: MediaItem; onOpen: () =>
       className="group relative block w-full cursor-pointer overflow-hidden bg-black"
       aria-label={`Preview ${asset.name}`}
     >
-      {asset.type === 'video' ? (
+      {unavailable ? (
+        <span className="flex aspect-video items-center justify-center gap-1.5 bg-zinc-900 px-2 text-[11px] font-medium text-zinc-300">
+          <FileWarning size={14} className="shrink-0 text-amber-400" aria-hidden="true" />
+          File unavailable
+        </span>
+      ) : asset.type === 'video' ? (
         <video
           className="aspect-video w-full object-cover"
           src={asset.url}
           muted
           preload="metadata"
           onLoadedMetadata={event => setSize({ w: event.currentTarget.videoWidth, h: event.currentTarget.videoHeight })}
+          onError={() => setLoadFailed(true)}
         />
       ) : (
         <img
@@ -58,14 +66,15 @@ function MediaThumb({ asset, onOpen, onSize }: { asset: MediaItem; onOpen: () =>
           alt={asset.name}
           loading="lazy"
           onLoad={event => setSize({ w: event.currentTarget.naturalWidth, h: event.currentTarget.naturalHeight })}
+          onError={() => setLoadFailed(true)}
         />
       )}
-      {label && (
+      {!unavailable && label && (
         <span className="absolute left-1.5 top-1.5 rounded bg-black/75 px-1.5 py-0.5 font-mono text-[9px] font-bold text-yellow-400 backdrop-blur-sm">
           {label}
         </span>
       )}
-      {asset.type === 'video' && (
+      {!unavailable && asset.type === 'video' && (
         <span className="absolute inset-0 grid place-items-center bg-black/20">
           <Film size={18} className="text-white drop-shadow" />
         </span>
@@ -84,6 +93,7 @@ export default function MediaLibrary({ assets, playlists, reload }: Props) {
   const deleteDialog = useRef<HTMLDialogElement>(null);
   const deleteDialogId = useId();
   const [preview, setPreview] = useState<MediaItem | null>(null);
+  const [previewFailed, setPreviewFailed] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [uploadDone, setUploadDone] = useState(0);
   const [uploadTotal, setUploadTotal] = useState(0);
@@ -301,7 +311,15 @@ export default function MediaLibrary({ assets, playlists, reload }: Props) {
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">
         {filtered.map(asset => (
           <article key={asset.id} className="overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950/60 transition-colors hover:border-zinc-700">
-            <MediaThumb asset={asset} onOpen={() => setPreview(asset)} onSize={label => setRatios(prev => (prev[asset.id] === label ? prev : { ...prev, [asset.id]: label }))} />
+            <MediaThumb
+              key={`${asset.url}:${asset.available}`}
+              asset={asset}
+              onOpen={() => {
+                setPreviewFailed(false);
+                setPreview(asset);
+              }}
+              onSize={label => setRatios(prev => (prev[asset.id] === label ? prev : { ...prev, [asset.id]: label }))}
+            />
             <div className="flex items-center justify-between gap-1.5 p-2">
               <span className="min-w-0 truncate text-[11px] text-zinc-300" title={asset.name}>{asset.name}</span>
               <button
@@ -389,10 +407,18 @@ export default function MediaLibrary({ assets, playlists, reload }: Props) {
                 <X size={15} />
               </button>
             </div>
-            {preview.type === 'video' ? (
-              <video className="max-h-[80vh] w-full rounded-xl border border-zinc-800 bg-black object-contain" src={preview.url} controls autoPlay muted />
+            {preview.available === false || previewFailed ? (
+              <div className="grid min-h-40 place-items-center rounded-xl border border-zinc-800 bg-zinc-950 p-5 text-center text-sm text-zinc-300">
+                <div className="space-y-2">
+                  <FileWarning size={22} className="mx-auto text-amber-400" aria-hidden="true" />
+                  <p className="font-semibold text-white">Preview unavailable</p>
+                  <p>Upload the original file again to restore access.</p>
+                </div>
+              </div>
+            ) : preview.type === 'video' ? (
+              <video className="max-h-[80vh] w-full rounded-xl border border-zinc-800 bg-black object-contain" src={preview.url} controls autoPlay muted onError={() => setPreviewFailed(true)} />
             ) : (
-              <img className="max-h-[80vh] w-full rounded-xl border border-zinc-800 bg-black object-contain" src={preview.url} alt={preview.name} />
+              <img className="max-h-[80vh] w-full rounded-xl border border-zinc-800 bg-black object-contain" src={preview.url} alt={preview.name} onError={() => setPreviewFailed(true)} />
             )}
           </div>
         </div>

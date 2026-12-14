@@ -5,6 +5,7 @@ export interface MediaItem {
   id: string;
   type: 'image' | 'video';
   url: string;
+  available?: boolean;
   name: string;
   size: number;
   position: number;

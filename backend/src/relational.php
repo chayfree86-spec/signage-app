@@ -78,6 +78,7 @@ function relMediaRecord(array $row): array
         'name' => $row['name'],
         'type' => $row['kind'],
         'url' => mediaUrl($row['filename']),
+        'available' => mediaFileAvailable($row['filename']),
         'size' => (int) $row['size_bytes'],
         'position' => (int) $row['position'],
         'active' => true,
