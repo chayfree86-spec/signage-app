@@ -1131,8 +1131,20 @@ export default function YouTubeControl({ url, playlistsData, enabled, mute, loop
                 </div>
               );
             })}
-            
 
+            <button
+              type="button"
+              onClick={handleAddItem}
+              className="group relative min-w-0 rounded-xl border border-dashed border-zinc-800 bg-zinc-950/60 hover:border-red-500/45 hover:bg-zinc-900/40 transition-colors flex flex-col items-center justify-center gap-2 p-6 min-h-[190px] cursor-pointer"
+              title="Add new YouTube video slot"
+            >
+              <span className="grid h-10 w-10 place-items-center rounded-full border border-zinc-800 bg-zinc-900 text-zinc-400 group-hover:border-red-500/40 group-hover:text-red-400 transition-colors">
+                <Plus size={18} />
+              </span>
+              <span className="text-xs font-semibold text-zinc-400 group-hover:text-white transition-colors">
+                Add Video Link
+              </span>
+            </button>
           </div>
         </div>
       )}
