@@ -34,12 +34,18 @@ jobs:
 
       - name: Build release APK with incremented build number
         working-directory: tv-player
+        env:
+          SIGNAGE_DEVICE_TOKEN: ${{ secrets.SIGNAGE_DEVICE_TOKEN }}
         run: |
           BUILD_NUM=$((GITHUB_RUN_NUMBER + 1))
           echo "Building APK with build-number=$BUILD_NUM"
           flutter pub get
           flutter analyze
-          flutter build apk --release --build-number="$BUILD_NUM"
+          if [ -n "$SIGNAGE_DEVICE_TOKEN" ]; then
+            flutter build apk --release --build-number="$BUILD_NUM" --dart-define="SIGNAGE_DEVICE_TOKEN=$SIGNAGE_DEVICE_TOKEN"
+          else
+            flutter build apk --release --build-number="$BUILD_NUM"
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
