@@ -28,6 +28,10 @@ class PlayerModel extends ChangeNotifier {
   int? appVersionCode;
   String? appVersionName;
   int? get publishedVolume => _published?.playerVolume;
+  int get playerRotation {
+    final value = _published?.settings['player_rotation'];
+    return value == 0 || value == 90 || value == 270 ? value as int : 90;
+  }
   AppLaunchCommand? get pendingAppLaunch => _published?.appLaunch;
   ApkRelease? get pendingApkRelease => _published?.apkRelease;
   void setAppVersion(int code, String name) {

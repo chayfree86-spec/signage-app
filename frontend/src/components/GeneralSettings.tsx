@@ -10,11 +10,12 @@ import { ThemedSlider } from './ThemedControls';
 interface Props {
   slideDuration: number;
   mute: boolean;
+  playerRotation?: 0 | 90 | 270;
   onUpdate: (settings: Partial<SignageSettings>) => Promise<void>;
   onTriggerFullscreen: () => void;
 }
 
-export default function GeneralSettings({ slideDuration, mute, onUpdate, onTriggerFullscreen }: Props) {
+export default function GeneralSettings({ slideDuration, mute, playerRotation = 90, onUpdate, onTriggerFullscreen }: Props) {
   const [duration, setDuration] = useState(slideDuration);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -159,6 +160,33 @@ export default function GeneralSettings({ slideDuration, mute, onUpdate, onTrigg
             >
               Preview
             </button>
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border border-zinc-900 bg-zinc-950/60 p-3">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-white">TV App Rotation</p>
+              <p className="text-[11px] text-zinc-500">Rotate player inside TV app without changing TV OS</p>
+            </div>
+            <div className="flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950 p-1">
+              {([
+                { value: 90, label: '90°' },
+                { value: 270, label: '270°' },
+                { value: 0, label: '0°' },
+              ] as const).map(opt => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => void onUpdate({ player_rotation: opt.value })}
+                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                    playerRotation === opt.value
+                      ? 'bg-yellow-400 text-black'
+                      : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </div>

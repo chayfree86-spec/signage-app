@@ -480,8 +480,11 @@ try {
         respond(relSaveLayout($layout, $revision));
     }
     if ($action === 'settings') {
+        if (!schemaMigrationObjectExists(db(), ['column', 'system_config', 'player_rotation'])) {
+            applySchemaMigrations(db());
+        }
         $allowed = array_fill_keys(['youtube_url', 'youtube_enabled', 'qr_text', 'qr_enabled', 'qr_position', 'qr_size',
-            'slide_duration', 'mute', 'youtube_active_id', 'youtube_playlists', 'youtube_loop'], true);
+            'slide_duration', 'mute', 'player_rotation', 'youtube_active_id', 'youtube_playlists', 'youtube_loop'], true);
         $patch = array_intersect_key($body, $allowed);
         respond(relSaveSettings($patch));
     }

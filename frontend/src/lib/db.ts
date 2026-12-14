@@ -65,6 +65,7 @@ export interface SignageSettings {
   qr_size: number;
   slide_duration: number;
   mute: boolean;
+  player_rotation?: 0 | 90 | 270;
   youtube_active_id?: string;
   youtube_playlists?: string;
   youtube_loop?: boolean;
@@ -128,6 +129,7 @@ const DEFAULT_SETTINGS: SignageSettings = {
   qr_size: 120,
   slide_duration: 8,
   mute: true,
+  player_rotation: 90,
   youtube_active_id: '',
   youtube_playlists: '',
   youtube_loop: true,

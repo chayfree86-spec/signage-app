@@ -64,6 +64,7 @@ function relSettingsJson(): array
         'qr_size' => (int) ($row['qr_size'] ?? 120),
         'slide_duration' => (int) ($row['slide_duration'] ?? 8),
         'mute' => (bool) ($row['mute'] ?? true),
+        'player_rotation' => (int) ($row['player_rotation'] ?? 90),
         'youtube_active_id' => $yt['youtube_active_id'] ?? '',
         'youtube_playlists' => $yt['youtube_playlists'] ?? '',
         'youtube_loop' => (bool) ($yt['youtube_loop'] ?? true),
@@ -360,7 +361,7 @@ function relSaveSettings(array $patch): array
 
         $pdo->prepare('UPDATE system_config SET
             qr_text = ?, qr_enabled = ?, qr_position = ?,
-            qr_size = ?, slide_duration = ?, mute = ?
+            qr_size = ?, slide_duration = ?, mute = ?, player_rotation = ?
             WHERE id = ?')
             ->execute([
                 $merged['qr_text'] ?? null,
@@ -369,6 +370,7 @@ function relSaveSettings(array $patch): array
                 (int) ($merged['qr_size'] ?? 120),
                 (int) ($merged['slide_duration'] ?? 8),
                 !empty($merged['mute']) ? 1 : 0,
+                in_array((int) ($merged['player_rotation'] ?? 90), [0, 90, 270], true) ? (int) $merged['player_rotation'] : 90,
                 (int) $row['id'],
             ]);
 

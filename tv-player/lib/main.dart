@@ -11,7 +11,10 @@ import 'player/player_model.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+  await SystemChrome.setPreferredOrientations([
+    DeviceOrientation.landscapeLeft,
+    DeviceOrientation.landscapeRight,
+  ]);
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   const server = String.fromEnvironment(
     'SIGNAGE_SERVER_URL',
@@ -166,35 +169,42 @@ class _SignageAppState extends State<SignageApp> {
       backgroundColor: Colors.black,
       body: ListenableBuilder(
         listenable: _model,
-        builder: (_, _) => Stack(
-          fit: StackFit.expand,
-          children: [
-            _render(),
-            if (_model.appVersionName != null)
-              Positioned(
-                right: 10,
-                bottom: 8,
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: Colors.black54,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      child: Text(
-                        'v${_model.appVersionName}+${_model.appVersionCode ?? ''}',
-                        style: const TextStyle(
-                          color: Colors.white60,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w500,
+        builder: (_, _) => RotatedBox(
+          quarterTurns: _model.playerRotation == 270
+              ? 3
+              : _model.playerRotation == 0
+              ? 0
+              : 1,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _render(),
+              if (_model.appVersionName != null)
+                Positioned(
+                  right: 10,
+                  bottom: 8,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Colors.black54,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        child: Text(
+                          'v${_model.appVersionName}+${_model.appVersionCode ?? ''}',
+                          style: const TextStyle(
+                            color: Colors.white60,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     ),

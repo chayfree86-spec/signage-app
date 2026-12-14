@@ -421,6 +421,7 @@ function AdminDashboard({ logout }: { logout?: () => Promise<void> }) {
                     <GeneralSettings
                       slideDuration={settings.slide_duration}
                       mute={settings.mute}
+                      playerRotation={settings.player_rotation ?? 90}
                       onUpdate={handleSettingsUpdate}
                       onTriggerFullscreen={triggerFullscreen}
                     />
