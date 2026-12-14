@@ -44,6 +44,7 @@ class MenuBoardWidget extends StatefulWidget {
     required this.apiBaseUrl,
     required this.title,
     required this.paused,
+    required this.onItemChanged,
     this.transitionStyle = 'fade-scale',
     this.transitionDurationMs = 500,
     this.transitionBuilder,
@@ -52,6 +53,7 @@ class MenuBoardWidget extends StatefulWidget {
   final String apiBaseUrl;
   final String title;
   final bool paused;
+  final ValueChanged<MenuBoardItem?> onItemChanged;
   final String transitionStyle;
   final int transitionDurationMs;
   final AnimatedSwitcherTransitionBuilder? transitionBuilder;
@@ -69,6 +71,7 @@ class _MenuBoardWidgetState extends State<MenuBoardWidget> {
   bool _loading = true;
   String? _error;
   int _itemIndex = 0;
+  int? _skippedIndex;
   bool _advancing = false;
   Timer? _slideTimer;
 
@@ -82,10 +85,6 @@ class _MenuBoardWidgetState extends State<MenuBoardWidget> {
   @override
   void didUpdateWidget(covariant MenuBoardWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.apiBaseUrl != widget.apiBaseUrl) {
-      _itemIndex = 0;
-      _loadMenu();
-    }
     if (oldWidget.paused != widget.paused) {
       if (widget.paused) {
         _slideTimer?.cancel();
@@ -107,8 +106,9 @@ class _MenuBoardWidgetState extends State<MenuBoardWidget> {
     if (!mounted || _items.length <= 1 || _advancing) return;
     _advancing = true;
     try {
-      final nextIndex = (_itemIndex + 1) % _items.length;
-      final nextItem = _items[nextIndex];
+      final items = _items;
+      final nextIndex = ((_skippedIndex ?? _itemIndex) + 1) % items.length;
+      final nextItem = items[nextIndex];
       if (nextItem.imageUrl.isNotEmpty) {
         try {
           await precacheImage(
@@ -117,27 +117,38 @@ class _MenuBoardWidgetState extends State<MenuBoardWidget> {
           ).timeout(const Duration(seconds: 8));
         } catch (_) {
           // If network fails, skip to the following item on next tick instead of flashing black.
-          if (mounted) {
-            _itemIndex = nextIndex;
+          if (mounted && identical(items, _items) && !widget.paused) {
+            _skippedIndex = nextIndex;
           }
           return;
         }
       }
-      if (!mounted || widget.paused) return;
+      if (!mounted || widget.paused || !identical(items, _items)) return;
       setState(() {
         _itemIndex = nextIndex;
+        _skippedIndex = null;
       });
+      _publishItem();
       _precacheNext();
     } finally {
       _advancing = false;
     }
   }
 
+  void _publishItem() {
+    widget.onItemChanged(_items.isEmpty ? null : _items[_itemIndex]);
+  }
+
   void _precacheNext() {
     if (!mounted || _items.length <= 1) return;
     final nextItem = _items[(_itemIndex + 1) % _items.length];
     if (nextItem.imageUrl.isNotEmpty) {
-      unawaited(precacheImage(NetworkImage(nextItem.imageUrl), context).catchError((_) {}));
+      unawaited(
+        precacheImage(
+          NetworkImage(nextItem.imageUrl),
+          context,
+        ).catchError((_) {}),
+      );
     }
   }
 
@@ -150,6 +161,7 @@ class _MenuBoardWidgetState extends State<MenuBoardWidget> {
         _loading = false;
         _error = null;
       });
+      _publishItem();
       if (DateTime.now().difference(cached.fetchedAt) < _cacheTtl) {
         return;
       }
@@ -195,10 +207,12 @@ class _MenuBoardWidgetState extends State<MenuBoardWidget> {
       if (!mounted) return;
       setState(() {
         _items = parsed;
+        _skippedIndex = null;
         _loading = false;
         _error = null;
         if (_itemIndex >= parsed.length) _itemIndex = 0;
       });
+      _publishItem();
       _precacheNext();
     } catch (e) {
       if (!mounted) return;
@@ -237,8 +251,7 @@ class _MenuBoardWidgetState extends State<MenuBoardWidget> {
       if (name.isEmpty) continue;
       final price = double.tryParse(row['price']?.toString() ?? '0') ?? 0;
       final catId = (row['category_id'] as num?)?.toInt();
-      final catName =
-          row['category_name']?.toString().trim().isNotEmpty == true
+      final catName = row['category_name']?.toString().trim().isNotEmpty == true
           ? row['category_name'].toString().trim()
           : (categoryNames[catId] ?? 'Specials');
 

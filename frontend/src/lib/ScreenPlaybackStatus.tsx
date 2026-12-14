@@ -3,10 +3,10 @@ import { apiRequest } from './api';
 
 type Region = 'top' | 'bottom' | 'full';
 type State = 'loading' | 'playing' | 'paused' | 'ended';
+export type PlaybackMenuItem = { id: number; name: string; price: number; categoryName: string; imageUrl: string };
 type TrackSample = { title: string; seconds: number; state: State; kind?: 'youtube' | 'image' | 'video' | 'hls' | 'menu'; media?: string; fit?: string; rotation?: number;
-  trackId?: string; previous?: string | null; next?: string | null; navigationId?: number | null };
-export type PlaybackTrack = TrackSample & { region: Region; kind?: 'youtube' | 'image' | 'video' | 'hls' | 'menu'; media?: string; fit?: string; rotation?: number;
-  trackId?: string; previous?: string | null; next?: string | null; navigationId?: number | null };
+  trackId?: string; previous?: string | null; next?: string | null; navigationId?: number | null; menuItem?: PlaybackMenuItem };
+export type PlaybackTrack = TrackSample & { region: Region };
 export type PlaybackReport = {
   layout: 'split' | 'full' | 'fallback';
   revision: number | null;
@@ -117,7 +117,7 @@ export function ScreenNowPlaying({ revision, report }: { revision?: number; repo
           <ul className="mt-1 space-y-1">
             {report.tracks.map(track => (
               <li key={track.region} className="break-words text-zinc-300">
-                <span className="capitalize">{track.region}</span> · {track.title} · <span className="capitalize">{track.state}</span> · {formatPosition(track.seconds)}
+                <span className="capitalize">{track.region}</span> · {track.title}{track.menuItem && ` · ${track.menuItem.name}`} · <span className="capitalize">{track.state}</span> · {formatPosition(track.seconds)}
               </li>
             ))}
           </ul>

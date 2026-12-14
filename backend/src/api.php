@@ -477,6 +477,19 @@ try {
                 || !is_numeric($track['seconds'] ?? null) || $track['seconds'] < 0) {
                 fail(422, 'Invalid playback item.');
             }
+            if (array_key_exists('menuItem', $track)) {
+                $item = $track['menuItem'];
+                if (($track['kind'] ?? null) !== 'menu' || !is_array($item) || count($item) !== 5
+                    || !is_int($item['id'] ?? null)
+                    || !is_string($item['name'] ?? null) || $item['name'] === '' || strlen($item['name']) > 512
+                    || (!is_int($item['price'] ?? null) && !is_float($item['price'] ?? null))
+                    || !is_finite($item['price'])
+                    || !is_string($item['categoryName'] ?? null) || strlen($item['categoryName']) > 512
+                    || !is_string($item['imageUrl'] ?? null) || strlen($item['imageUrl']) > 2048
+                    || ($item['imageUrl'] !== '' && !in_array(parse_url($item['imageUrl'], PHP_URL_SCHEME), ['https', 'http'], true))) {
+                    fail(422, 'Invalid playback menu item.');
+                }
+            }
         }
         if (isset($report['launcherReady']) && !is_bool($report['launcherReady'])) fail(422, 'Invalid TV launcher status.');
         if (isset($report['installedApps'])) {
@@ -494,8 +507,8 @@ try {
             }
         }
         $report['source'] = ($report['source'] ?? null) === 'android' ? 'android' : 'web';
-        $payload = json_encode($report, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
-        if (strlen($payload) > 4096) fail(422, 'Invalid playback report size.');
+        $payload = json_encode($report, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if (strlen($payload) > 12288) fail(422, 'Invalid playback report size.');
         $keepAndroid = "JSON_UNQUOTE(JSON_EXTRACT(report, '$.source')) = 'android'
             AND ? = 'web' AND updated_at > UTC_TIMESTAMP() - INTERVAL 12 SECOND";
         db()->prepare("INSERT INTO screen_playback (id, report, updated_at) VALUES (1, ?, UTC_TIMESTAMP())

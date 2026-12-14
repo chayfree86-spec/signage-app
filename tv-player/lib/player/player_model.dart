@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -131,10 +132,18 @@ class PlayerModel extends ChangeNotifier {
   }
 
   void updateTrack(String region, Json? track) {
+    final previous = _tracks[region];
     if (track == null) {
       _tracks.remove(region);
     } else {
       _tracks[region] = {...track, 'region': region};
+    }
+    if ((previous?['kind'] == 'menu' || track?['kind'] == 'menu') &&
+        (previous?['trackId'] != track?['trackId'] ||
+            previous?['kind'] != track?['kind'] ||
+            previous?['state'] != track?['state'] ||
+            previous?['menuItem'] != track?['menuItem'])) {
+      unawaited(_report());
     }
   }
 
@@ -146,11 +155,20 @@ class PlayerModel extends ChangeNotifier {
       return;
     }
     final now = DateTime.now();
-    final trackIds = current.panes
-        .map((pane) => _tracks[pane.region]?['trackId'])
-        .join('|');
+    final tracks = current.panes
+        .map((pane) => _tracks[pane.region])
+        .whereType<Json>()
+        .toList();
+    final trackSignature = jsonEncode([
+      for (final track in tracks)
+        [
+          track['region'],
+          track['trackId'],
+          if (track['kind'] == 'menu') ...[track['state'], track['menuItem']],
+        ],
+    ]);
     final signature =
-        '${current.revision}:$trackIds:$_launcherReady:$_installedApps:$_appLaunchResult';
+        '${current.revision}:$trackSignature:$_launcherReady:$_installedApps:$_appLaunchResult';
     final due =
         _lastReportAt == null ||
         now.difference(_lastReportAt!) >= const Duration(seconds: 24);
@@ -172,10 +190,7 @@ class PlayerModel extends ChangeNotifier {
             ? 'split'
             : 'full',
         'revision': current.revision,
-        'tracks': current.panes
-            .map((pane) => _tracks[pane.region])
-            .whereType<Json>()
-            .toList(),
+        'tracks': tracks,
       });
       _lastReportAt = DateTime.now();
       _lastReportSignature = signature;

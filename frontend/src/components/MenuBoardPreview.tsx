@@ -1,15 +1,7 @@
 import { useEffect, useState } from 'react';
+import type { PlaybackMenuItem } from '@/lib/ScreenPlaybackStatus';
 
-interface MenuPreviewItem {
-  id: number;
-  name: string;
-  price: number;
-  categoryName: string;
-  imageUrl: string;
-  isPortraitImage: boolean;
-}
-
-const menuCache = new Map<string, { items: MenuPreviewItem[]; fetchedAt: number }>();
+const menuCache = new Map<string, { items: PlaybackMenuItem[]; fetchedAt: number }>();
 const CACHE_TTL_MS = 5 * 60 * 1000;
 
 function extractList(decoded: unknown): Array<Record<string, unknown>> {
@@ -50,7 +42,7 @@ function formatInr(price: number): string {
 
 export default function MenuBoardPreview({ apiBaseUrl, title }: { apiBaseUrl: string; title: string }) {
   const base = apiBaseUrl.trim().replace(/\/+$/, '');
-  const [items, setItems] = useState<MenuPreviewItem[]>(() => menuCache.get(base)?.items ?? []);
+  const [items, setItems] = useState<PlaybackMenuItem[]>(() => menuCache.get(base)?.items ?? []);
   const [index, setIndex] = useState(0);
   const [loading, setLoading] = useState(() => !menuCache.has(base));
 
@@ -86,7 +78,7 @@ export default function MenuBoardPreview({ apiBaseUrl, title }: { apiBaseUrl: st
           if (Number.isFinite(id) && name) categoryMap.set(id, name);
         }
 
-        const parsed: MenuPreviewItem[] = [];
+        const parsed: PlaybackMenuItem[] = [];
         for (const row of itemRows) {
           const available = row.is_available;
           if (available === false || available === 0 || available === '0') continue;
@@ -105,7 +97,6 @@ export default function MenuBoardPreview({ apiBaseUrl, title }: { apiBaseUrl: st
             price,
             categoryName: catName,
             imageUrl,
-            isPortraitImage: Boolean(portrait),
           });
         }
         menuCache.set(base, { items: parsed, fetchedAt: Date.now() });
@@ -162,12 +153,15 @@ export default function MenuBoardPreview({ apiBaseUrl, title }: { apiBaseUrl: st
     );
   }
 
-  const item = items[index % items.length];
+  return <MenuItemSlide item={items[index % items.length]} />;
+}
 
+export function MenuItemSlide({ item }: { item: PlaybackMenuItem }) {
   return (
     <div className="relative h-full w-full overflow-hidden bg-black">
       {item.imageUrl ? (
         <img
+          key={item.imageUrl}
           src={item.imageUrl}
           alt={item.name}
           className="relative h-full w-full object-cover"

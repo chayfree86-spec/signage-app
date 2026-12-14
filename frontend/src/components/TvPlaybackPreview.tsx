@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import YouTube, { type YouTubePlayer } from 'react-youtube';
 import type { PlaybackReport, PlaybackTrack } from '@/lib/ScreenPlaybackStatus';
 import type { PlaybackRegion } from '@/lib/screenLayout';
-import MenuBoardPreview from './MenuBoardPreview';
+import { MenuItemSlide } from './MenuBoardPreview';
 
 function targetSeconds(track: PlaybackTrack, sampledAt: number) {
   return track.seconds + (track.state === 'playing' ? Math.max(0, Date.now() - sampledAt) / 1000 : 0);
@@ -143,7 +143,11 @@ export default function TvPlaybackPreview({ report, sampledAt, fallbackUrl, spli
         {track?.kind === 'image' && url && <ImageMirror url={url} title={track.title} style={style} />}
         {track && (track.kind === 'video' || track.kind === 'hls') && url && <VideoMirror key={url} track={track} sampledAt={sampledAt} url={url} style={style} />}
         {track?.kind === 'menu' && (
-          <MenuBoardPreview apiBaseUrl={track.media ?? 'https://posapi-v2.chaychaupal.com/api'} title={track.title} />
+          track.menuItem ? <MenuItemSlide item={track.menuItem} /> : (
+            <div className="grid h-full place-items-center p-3 text-center text-xs text-zinc-400">
+              Waiting for the TV menu item
+            </div>
+          )
         )}
           {(!track || (!youtube && !url && track.kind !== 'menu')) && <div className="grid h-full place-items-center p-3 text-xs text-zinc-400">{track?.title ?? 'Waiting for TV playback'}</div>}
         </div>

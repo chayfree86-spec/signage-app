@@ -64,6 +64,7 @@ class _PlaybackPaneState extends State<PlaybackPane> {
   bool _youtubeHasPlayed = false;
   String _youtubeState = 'loading';
   Track? _displayedImage;
+  Json? _menuItem;
   Track? get _track => widget.pane.tracks.elementAtOrNull(_index);
 
   @override
@@ -157,6 +158,7 @@ class _PlaybackPaneState extends State<PlaybackPane> {
   void _startTrack() {
     _retryTimer?.cancel();
     final generation = ++_generation;
+    _menuItem = null;
     _advanced = false;
     _ended = false;
     _unavailable = false;
@@ -503,6 +505,7 @@ class _PlaybackPaneState extends State<PlaybackPane> {
     'title': track.title,
     'kind': track.kind.name,
     'media': track.source,
+    if (track.kind == TrackKind.menu && _menuItem != null) 'menuItem': _menuItem,
     'fit': track.fit,
     'rotation': track.rotation,
     if (track.id.length <= 160) 'trackId': track.id,
@@ -574,9 +577,22 @@ class _PlaybackPaneState extends State<PlaybackPane> {
     final generation = _generation;
     final Widget media = switch (track.kind) {
       TrackKind.menu => MenuBoardWidget(
+        key: ValueKey(generation),
         apiBaseUrl: track.source,
         title: track.title,
         paused: widget.pane.paused,
+        onItemChanged: (item) {
+          if (generation != _generation) return;
+          _menuItem = item == null
+              ? null
+              : {
+                  'id': item.id,
+                  'name': item.name,
+                  'price': item.price,
+                  'categoryName': item.categoryName,
+                  'imageUrl': item.imageUrl,
+                };
+        },
         transitionStyle: track.transitionStyle,
         transitionDurationMs: track.transitionDurationMs,
         transitionBuilder: (child, animation) =>

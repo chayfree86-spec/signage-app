@@ -1,8 +1,51 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:signage_player/data/screen_program.dart';
+import 'package:signage_player/data/screen_repository.dart';
 import 'package:signage_player/player/menu_board.dart';
+import 'package:signage_player/player/player_model.dart';
 
 void main() {
+  test('A changed menu item is reported without waiting for a layout poll', () async {
+    final reports = <Json>[];
+    final client = MockClient((request) async {
+      if (request.method == 'POST') {
+        reports.add(object(jsonDecode(request.body)));
+        return http.Response('{}', 200);
+      }
+      return http.Response('{"layout":{"revision":10,"config":{}}}', 200);
+    });
+    final model = PlayerModel(ScreenRepository(Uri.parse('http://localhost'), client));
+    addTearDown(model.dispose);
+    await model.refresh();
+
+    void showItem(Json item, int seconds) {
+      model.updateTrack('full', {
+        'trackId': 'menu-live',
+        'kind': 'menu',
+        'state': 'playing',
+        'seconds': seconds,
+        'menuItem': item,
+      });
+    }
+
+    final first = {'id': 1, 'name': 'Masala Chai', 'price': 20, 'categoryName': 'Breakfast', 'imageUrl': ''};
+    final second = {...first, 'id': 2, 'name': 'Bun Maska', 'price': 40};
+    showItem(first, 0);
+    await Future<void>.delayed(Duration.zero);
+    showItem(first, 1);
+    showItem(second, 6);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(
+      reports.expand((report) => objects(report['tracks'])).map((track) => track['menuItem']),
+      [first, second],
+    );
+  });
+
   test('PublishedScreen resolves menu- prefixed item even if type is image', () {
     final screen = PublishedScreen(
       origin: Uri.parse('https://tv.chaychaupal.com'),
