@@ -16,10 +16,16 @@ import java.io.File
 import java.io.FileInputStream
 
 class MainActivity : FlutterActivity() {
+    private var resumed = false
 
     companion object {
         private const val APPS_CHANNEL = "com.chaychaupal.signage_player/apps"
         private const val UPDATER_CHANNEL = "com.chaychaupal.signage_player/updater"
+        private val TV_PACKAGES = setOf(
+            "com.chaychaupal.signage_player", "com.netflix.ninja", "com.jio.tv",
+            "in.startv.hotstar", "com.amazon.amazonvideo.livingroom", "com.sonyliv",
+            "com.graymatrix.did", "com.google.android.youtube.tv",
+        )
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -32,32 +38,10 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, APPS_CHANNEL)
             .setMethodCallHandler { call, result ->
                 val packageName = call.argument<String>("packageName")?.trim().orEmpty()
-                if (packageName.isEmpty()) {
-                    result.success(false)
-                    return@setMethodCallHandler
-                }
                 when (call.method) {
-                    "isAppInstalled" -> {
-                        result.success(packageName == this.packageName || resolveLaunchIntent(packageName) != null)
-                    }
-                    "launchApp" -> {
-                        if (packageName == this.packageName) {
-                            val selfIntent = Intent(this, MainActivity::class.java).apply {
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-                            }
-                            startActivity(selfIntent)
-                            result.success(true)
-                        } else {
-                            val intent = resolveLaunchIntent(packageName)
-                            if (intent == null) {
-                                result.success(false)
-                            } else {
-                                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                startActivity(intent)
-                                result.success(true)
-                            }
-                        }
-                    }
+                    "getInstalledApps" -> result.success(TV_PACKAGES.filter { resolveLaunchIntent(it) != null })
+                    "isAppInstalled" -> result.success(resolveLaunchIntent(packageName) != null)
+                    "launchApp" -> result.success(openTvApp(packageName))
                     else -> result.notImplemented()
                 }
             }
@@ -101,7 +85,34 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+    }
+
+    override fun onPause() {
+        resumed = false
+        super.onPause()
+    }
+
+    private fun openTvApp(packageName: String): String {
+        if (!resumed) return "not_ready"
+        val intent = resolveLaunchIntent(packageName) ?: return "missing"
+        return try {
+            startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            "opened"
+        } catch (_: android.content.ActivityNotFoundException) {
+            "missing"
+        } catch (_: SecurityException) {
+            "failed"
+        }
+    }
+
     private fun resolveLaunchIntent(packageName: String): Intent? {
+        if (packageName !in TV_PACKAGES) return null
+        if (packageName == this.packageName) {
+            return Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+        }
         return packageManager.getLeanbackLaunchIntentForPackage(packageName)
             ?: packageManager.getLaunchIntentForPackage(packageName)
     }

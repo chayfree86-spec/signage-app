@@ -11,7 +11,7 @@ import type { YouTubePlaylist } from '@/lib/db';
 import { fallbackImageUrl, navigatePlayer, publishLayout, uploadFallbackImage } from '@/lib/screenLayoutStore';
 import { usePublishedLayout } from '@/lib/usePublishedLayout';
 import LayoutPlayback from './LayoutPlayback';
-import { ScreenNowPlaying, useTVPlayback } from '@/lib/ScreenPlaybackStatus';
+import { ScreenNowPlaying, TV_PLAYBACK_FRESH_MS, useTVPlayback } from '@/lib/ScreenPlaybackStatus';
 import TvPlaybackPreview from './TvPlaybackPreview';
 import LayoutCardPicker from './LayoutCardPicker';
 import { ThemedDateTimePicker, ThemedFileButton, ThemedSelect } from './ThemedControls';
@@ -138,7 +138,7 @@ export default function ScreenLayoutControl({ playlists, assets, activeItems, se
   const [playbackCommand, setPlaybackCommand] = useState<{ revision: number; region: PlaybackRegion; paused: boolean } | null>(null);
   const [navigation, setNavigation] = useState<{ id: number; region: PlaybackRegion; sentAt: number } | null>(null);
   const reading = useTVPlayback(visible);
-  const report = reading && now - reading.sampledAt < 12000 ? reading.report : null;
+  const report = reading && now - reading.sampledAt < TV_PLAYBACK_FRESH_MS ? reading.report : null;
   const canPublish = Boolean(published && status === 'ready');
   const pendingDisabled = !canPublish || busy;
   const playerVolume = volumeDraft ?? config.playerVolume ?? 100;

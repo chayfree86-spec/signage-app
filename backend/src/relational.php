@@ -257,7 +257,7 @@ function relNavigatePlayer(string $region, string $direction, int $expectedRevis
             fail(409, 'The TV layout changed. Try again.');
         }
         $row = $pdo->query('SELECT report FROM screen_playback WHERE id = 1
-            AND updated_at > UTC_TIMESTAMP() - INTERVAL 12 SECOND')->fetch(PDO::FETCH_ASSOC);
+            AND updated_at > UTC_TIMESTAMP() - INTERVAL 35 SECOND')->fetch(PDO::FETCH_ASSOC);
         $report = $row ? json_decode($row['report'], true, 512, JSON_THROW_ON_ERROR) : null;
         $track = null;
         if (($report['revision'] ?? null) === $expectedRevision) {
@@ -290,6 +290,17 @@ function relLaunchPlayerApp(string $packageName, string $appName = ''): array
     $pdo = relDb();
     $pdo->beginTransaction();
     try {
+        $status = $pdo->query('SELECT report FROM screen_playback WHERE id = 1
+            AND updated_at > UTC_TIMESTAMP() - INTERVAL 35 SECOND')->fetchColumn();
+        $player = $status === false ? [] : json_decode($status, true, 512, JSON_THROW_ON_ERROR);
+        if (($player['source'] ?? null) !== 'android' || ($player['launcherReady'] ?? true) !== true) {
+            $pdo->rollBack();
+            fail(409, 'Open Chay Signage TV on the television before launching an app.');
+        }
+        if (isset($player['installedApps']) && !in_array($packageName, $player['installedApps'], true)) {
+            $pdo->rollBack();
+            fail(409, 'This app is not installed on the television.');
+        }
         $meta = $pdo->query('SELECT id, revision FROM screen_layout_meta ORDER BY id ASC LIMIT 1 FOR UPDATE')->fetch(PDO::FETCH_ASSOC);
         if (!$meta) {
             $pdo->prepare('INSERT INTO screen_layout_meta (revision) VALUES (0)')->execute();

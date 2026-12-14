@@ -53,6 +53,14 @@ function readJson(): array
     return $data;
 }
 
+function tvAppPackages(): array
+{
+    return [
+        'com.chaychaupal.signage_player', 'com.netflix.ninja', 'com.jio.tv', 'in.startv.hotstar',
+        'com.amazon.amazonvideo.livingroom', 'com.sonyliv', 'com.graymatrix.did', 'com.google.android.youtube.tv',
+    ];
+}
+
 function db(): PDO
 {
     return relDb();
@@ -379,6 +387,21 @@ try {
                 fail(422, 'Invalid playback item.');
             }
         }
+        if (isset($report['launcherReady']) && !is_bool($report['launcherReady'])) fail(422, 'Invalid TV launcher status.');
+        if (isset($report['installedApps'])) {
+            $apps = $report['installedApps'];
+            if (!is_array($apps) || !array_is_list($apps) || count($apps) > count(tvAppPackages())) fail(422, 'Invalid installed apps.');
+            foreach ($apps as $app) {
+                if (!in_array($app, tvAppPackages(), true)) fail(422, 'Invalid installed TV app.');
+            }
+        }
+        if (isset($report['appLaunchResult'])) {
+            $result = $report['appLaunchResult'];
+            if (!is_array($result) || !is_int($result['id'] ?? null) || $result['id'] < 0
+                || !in_array($result['status'] ?? null, ['opened', 'missing', 'not_ready', 'failed'], true)) {
+                fail(422, 'Invalid TV app launch result.');
+            }
+        }
         $report['source'] = ($report['source'] ?? null) === 'android' ? 'android' : 'web';
         $payload = json_encode($report, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
         if (strlen($payload) > 4096) fail(422, 'Invalid playback report size.');
@@ -447,7 +470,7 @@ try {
     if ($action === 'screen-launch-app') {
         $packageName = trim((string) ($body['packageName'] ?? ''));
         $appName = trim((string) ($body['appName'] ?? ''));
-        if ($packageName === '' || !preg_match('/^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+$/', $packageName)) {
+        if (!in_array($packageName, tvAppPackages(), true)) {
             fail(422, 'Invalid TV app package name.');
         }
         if (!schemaMigrationObjectExists(db(), ['column', 'screen_layout_meta', 'player_app_launch'])) {

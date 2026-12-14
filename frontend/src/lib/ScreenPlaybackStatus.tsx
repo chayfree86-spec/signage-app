@@ -14,11 +14,15 @@ export type PlaybackReport = {
   source?: 'android' | 'web';
   appVersionCode?: number;
   appVersionName?: string;
+  launcherReady?: boolean;
+  installedApps?: string[];
+  appLaunchResult?: { id: number; status: 'opened' | 'missing' | 'not_ready' | 'failed' };
 };
 type Reading = { report: PlaybackReport | null; age: number | null };
 type Reader = () => Promise<TrackSample | null> | TrackSample | null;
 
 const PlaybackContext = createContext<Map<Region, Reader> | null>(null);
+export const TV_PLAYBACK_FRESH_MS = 35000;
 
 export function usePlaybackSample(region: Region, read: Reader) {
   const readers = useContext(PlaybackContext);

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ExternalLink, MonitorSmartphone, RefreshCw } from 'lucide-react';
-import { useTVPlayback } from '@/lib/ScreenPlaybackStatus';
+import { TV_PLAYBACK_FRESH_MS, useTVPlayback } from '@/lib/ScreenPlaybackStatus';
 import type { PlayerApkRelease } from '@/lib/screenLayout';
 import { launchPlayerApp, readPublishedLayout } from '@/lib/screenLayoutStore';
 import { TV_APPS, isTvAppInstalled, launchTvApp, nativeBridgeAvailable, type TvApp } from '@/lib/tvApps';
@@ -124,9 +124,36 @@ export default function TvAppLauncher() {
   const [bridgeReady, setBridgeReady] = useState(false);
   const [installed, setInstalled] = useState<Record<string, boolean>>({});
   const [launchingId, setLaunchingId] = useState<string | null>(null);
+  const [pendingLaunch, setPendingLaunch] = useState<{ id: number; name: string } | null>(null);
   const [publishedApk, setPublishedApk] = useState<PlayerApkRelease | null>(null);
   const [notice, setNotice] = useState('');
   const tvStatus = useTVPlayback(true);
+  const tv = tvStatus?.report?.source === 'android' &&
+    Date.now() - tvStatus.sampledAt < TV_PLAYBACK_FRESH_MS ? tvStatus.report : null;
+  const tvReady = Boolean(tv && tv.launcherReady !== false);
+  const launchResult = tv?.appLaunchResult;
+
+  useEffect(() => {
+    if (!pendingLaunch) return;
+    if (launchResult?.id === pendingLaunch.id) {
+      const { name } = pendingLaunch;
+      setNotice({
+        opened: `${name} opened on the TV.`,
+        missing: `${name} is not installed on the TV.`,
+        not_ready: 'Open Chay Signage TV on the television and try again.',
+        failed: `The TV could not open ${name}.`,
+      }[launchResult.status]);
+      setLaunchingId(null);
+      setPendingLaunch(null);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setNotice(`The TV did not confirm opening ${pendingLaunch.name}. Check that Chay Signage TV is open.`);
+      setLaunchingId(null);
+      setPendingLaunch(null);
+    }, 23000);
+    return () => window.clearTimeout(timer);
+  }, [pendingLaunch, launchResult?.id, launchResult?.status]);
 
   const scan = () => {
     const ready = nativeBridgeAvailable();
@@ -156,14 +183,17 @@ export default function TvAppLauncher() {
       setNotice(launched ? `Opening ${app.name} on the TV.` : `Could not open ${app.name}. Install it on the TV first.`);
       return;
     }
+    if (!tvReady || (tv?.installedApps && !tv.installedApps.includes(app.packageName))) return;
     setLaunchingId(app.id);
     setNotice(`Sending ${app.name} launch command to TV...`);
     try {
-      await launchPlayerApp(app.packageName, app.name);
-      setNotice(`Launch command sent to TV for ${app.name}.`);
+      const row = await launchPlayerApp(app.packageName, app.name);
+      const command = row.config.playerAppLaunch;
+      if (!command) throw new Error('The TV launch command expired. Try again.');
+      setPendingLaunch({ id: command.id, name: app.name });
+      setNotice(`Waiting for the TV to open ${app.name}…`);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : `Could not send launch command for ${app.name}.`);
-    } finally {
       setLaunchingId(null);
     }
   };
@@ -176,13 +206,13 @@ export default function TvAppLauncher() {
             <MonitorSmartphone size={17} />
             <h2 className="text-sm font-semibold text-white">TV App Launcher</h2>
           </div>
-          <button
+          {bridgeReady && <button
             type="button"
             onClick={scan}
             className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-900 hover:text-white transition-colors"
           >
             <RefreshCw size={12} /> Rescan
-          </button>
+          </button>}
         </div>
         <p className="text-[11px] text-zinc-500">
           Opens an app that is already installed on the Android TV. Streaming apps keep their own login on the TV.
@@ -191,20 +221,21 @@ export default function TvAppLauncher() {
 
       {!bridgeReady && (
         <p role="status" className="rounded-xl border border-yellow-500/20 bg-yellow-500/5 px-3 py-2 text-xs text-yellow-300/90">
-          Remote TV mode active. Clicking an app sends a launch command to the connected Android TV player.
+          {tvReady ? 'Choose an installed app to open it on the TV.' : 'Open Chay Signage TV on the television to enable remote app launch.'}
         </p>
       )}
 
       <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-3 xl:grid-cols-4">
         {TV_APPS.map(app => {
-          const ready = bridgeReady ? Boolean(installed[app.id]) : true;
+          const available = bridgeReady ? installed[app.id] : tv?.installedApps?.includes(app.packageName);
+          const ready = bridgeReady ? Boolean(available) : tvReady && available !== false;
           const isBusy = launchingId === app.id;
           const visual = APP_VISUALS[app.id];
           return (
             <button
               key={app.id}
               type="button"
-              disabled={!ready || isBusy}
+              disabled={!ready || launchingId !== null}
               onClick={() => open(app)}
               className={`group flex items-center justify-between gap-2 sm:gap-3 rounded-2xl border p-2.5 sm:p-3.5 text-left transition-all ${
                 ready && !isBusy
@@ -245,7 +276,7 @@ export default function TvAppLauncher() {
                       ? 'Sending...'
                       : bridgeReady
                         ? (installed[app.id] ? 'Installed' : 'Not installed')
-                        : 'Remote launch'}
+                        : available === false ? 'Not installed' : tvReady ? 'Open on TV' : 'TV unavailable'}
                   </span>
                 </div>
               </div>

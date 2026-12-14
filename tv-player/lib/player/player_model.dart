@@ -18,6 +18,7 @@ class PlayerModel extends ChangeNotifier {
   Timer? _ticker;
   bool _polling = false;
   bool _reporting = false;
+  bool _reportQueued = false;
   bool _disposed = false;
   String? _failedStream;
   final _tracks = <String, Json>{};
@@ -27,11 +28,15 @@ class PlayerModel extends ChangeNotifier {
   ScreenProgram? program;
   int? appVersionCode;
   String? appVersionName;
+  bool _launcherReady = false;
+  List<String>? _installedApps;
+  Json? _appLaunchResult;
   int? get publishedVolume => _published?.playerVolume;
   int get playerRotation {
     final value = _published?.settings['player_rotation'];
     return value == 0 || value == 90 || value == 270 ? value as int : 90;
   }
+
   AppLaunchCommand? get pendingAppLaunch => _published?.appLaunch;
   ApkRelease? get pendingApkRelease => _published?.apkRelease;
   void setAppVersion(int code, String name) {
@@ -39,6 +44,22 @@ class PlayerModel extends ChangeNotifier {
     appVersionName = name;
     notifyListeners();
   }
+
+  void setLauncherReady(bool ready) {
+    _launcherReady = ready;
+    unawaited(_report());
+  }
+
+  void setInstalledApps(List<String> packages) {
+    _installedApps = packages;
+    unawaited(_report());
+  }
+
+  void setLaunchResult(int id, String status) {
+    _appLaunchResult = {'id': id, 'status': status};
+    unawaited(_report());
+  }
+
   TrackNavigation? navigationFor(String region) {
     final command = _published?.navigation;
     return command?.region == region ? command : null;
@@ -119,13 +140,19 @@ class PlayerModel extends ChangeNotifier {
 
   Future<void> _report() async {
     final current = program;
-    if (!online || current == null || _disposed || _reporting) return;
+    if (!online || current == null || _disposed) return;
+    if (_reporting) {
+      _reportQueued = true;
+      return;
+    }
     final now = DateTime.now();
     final trackIds = current.panes
         .map((pane) => _tracks[pane.region]?['trackId'])
         .join('|');
-    final signature = '${current.revision}:$trackIds';
-    final due = _lastReportAt == null ||
+    final signature =
+        '${current.revision}:$trackIds:$_launcherReady:$_installedApps:$_appLaunchResult';
+    final due =
+        _lastReportAt == null ||
         now.difference(_lastReportAt!) >= const Duration(seconds: 24);
     if (!due && signature == _lastReportSignature) return;
     _reporting = true;
@@ -134,6 +161,9 @@ class PlayerModel extends ChangeNotifier {
         'source': 'android',
         if (appVersionCode != null) 'appVersionCode': appVersionCode,
         if (appVersionName != null) 'appVersionName': appVersionName,
+        'launcherReady': _launcherReady,
+        if (_installedApps != null) 'installedApps': _installedApps,
+        if (_appLaunchResult != null) 'appLaunchResult': _appLaunchResult,
         'layout':
             current.panes.every((pane) => pane.tracks.isEmpty) &&
                 fallback != null
@@ -153,6 +183,10 @@ class PlayerModel extends ChangeNotifier {
       // Reporting does not control playback.
     } finally {
       _reporting = false;
+      if (_reportQueued) {
+        _reportQueued = false;
+        unawaited(_report());
+      }
     }
   }
 

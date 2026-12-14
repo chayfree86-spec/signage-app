@@ -34,6 +34,7 @@ export type LayoutConfig = {
   fallback: FallbackImage | null;
   playerVolume?: number | null;
   playerNavigation?: PlayerNavigation | null;
+  playerAppLaunch?: { id: number; packageName: string; appName: string; expiresAt: number };
   playerApkRelease?: PlayerApkRelease | null;
 };
 
