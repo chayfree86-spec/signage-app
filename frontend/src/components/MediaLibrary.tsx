@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Film, ImagePlus, Trash2, Upload, X } from 'lucide-react';
 import { deleteMediaItem, uploadMediaItem, type MediaItem, type Playlist } from '@/lib/db';
 import { ThemedFileButton } from './ThemedControls';
@@ -78,7 +78,11 @@ export default function MediaLibrary({ assets, playlists, reload }: Props) {
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState('');
   const [error, setError] = useState('');
-  const [deleting, setDeleting] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<MediaItem | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+  const deleteDialog = useRef<HTMLDialogElement>(null);
+  const deleteDialogId = useId();
   const [preview, setPreview] = useState<MediaItem | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [uploadDone, setUploadDone] = useState(0);
@@ -93,6 +97,15 @@ export default function MediaLibrary({ assets, playlists, reload }: Props) {
     return true;
   });
   const ratioOptions = Array.from(new Set(Object.values(ratios))).sort();
+  const affectedPlaylists = deleteTarget
+    ? playlists.filter(playlist => playlist.items.some(item => item.id === deleteTarget.id))
+    : [];
+
+  useEffect(() => {
+    if (deleteTarget && deleteDialog.current && !deleteDialog.current.open) {
+      deleteDialog.current.showModal();
+    }
+  }, [deleteTarget]);
 
   useEffect(() => {
     if (!preview) return;
@@ -125,19 +138,24 @@ export default function MediaLibrary({ assets, playlists, reload }: Props) {
     setUploading(false);
   }
 
-  async function remove(asset: MediaItem) {
-    const names = playlists.filter(playlist => playlist.items.some(item => item.id === asset.id)).map(playlist => playlist.name);
-    const impact = names.length ? ` It will also be removed from: ${names.join(', ')}.` : '';
-    if (!window.confirm(`Permanently delete "${asset.name}" from the media library and server?${impact}`)) return;
-    setError('');
-    setDeleting(asset.id);
+  function closeDeleteDialog() {
+    deleteDialog.current?.close();
+    setDeleteTarget(null);
+    setDeleteError('');
+  }
+
+  async function remove() {
+    if (!deleteTarget || deleting) return;
+    setDeleteError('');
+    setDeleting(true);
     try {
-      await deleteMediaItem(asset.id);
-      await reload();
+      await deleteMediaItem(deleteTarget.id);
+      closeDeleteDialog();
+      await reload().catch(() => setError('Media deleted. Could not refresh the library.'));
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Could not remove media.');
+      setDeleteError(failure instanceof Error ? failure.message : 'Could not remove media.');
     } finally {
-      setDeleting(null);
+      setDeleting(false);
     }
   }
 
@@ -288,8 +306,8 @@ export default function MediaLibrary({ assets, playlists, reload }: Props) {
               <span className="min-w-0 truncate text-[11px] text-zinc-300" title={asset.name}>{asset.name}</span>
               <button
                 className="grid h-6 w-6 shrink-0 cursor-pointer place-items-center rounded border border-zinc-700 text-red-300 transition-colors hover:bg-red-500/10 disabled:opacity-40"
-                disabled={Boolean(deleting)}
-                onClick={() => void remove(asset)}
+                disabled={deleting}
+                onClick={() => setDeleteTarget(asset)}
                 title={`Remove ${asset.name}`}
                 aria-label={`Remove ${asset.name}`}
               >
@@ -299,6 +317,57 @@ export default function MediaLibrary({ assets, playlists, reload }: Props) {
           </article>
         ))}
       </div>
+
+      {deleteTarget && (
+        <dialog
+          ref={deleteDialog}
+          role="alertdialog"
+          aria-labelledby={`${deleteDialogId}-title`}
+          aria-describedby={`${deleteDialogId}-description`}
+          onCancel={event => {
+            event.preventDefault();
+            if (!deleting) closeDeleteDialog();
+          }}
+          className="fixed inset-0 m-auto max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl border border-zinc-800 bg-zinc-950 p-0 text-white shadow-2xl backdrop:bg-black/80 backdrop:backdrop-blur-sm"
+        >
+          <div className="space-y-4 p-5 sm:p-6">
+            <h2 id={`${deleteDialogId}-title`} className="flex items-center gap-3 text-lg font-semibold">
+              <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-red-500/25 bg-red-500/10 text-red-400">
+                <Trash2 size={17} aria-hidden="true" />
+              </span>
+              Delete media?
+            </h2>
+            <div id={`${deleteDialogId}-description`} className="space-y-2 text-sm leading-relaxed text-zinc-300">
+              <p>
+                <strong className="break-all font-medium text-white">{deleteTarget.name}</strong>
+                {' will be permanently deleted from the media library and server.'}
+              </p>
+              {affectedPlaylists.length > 0 && (
+                <p>It will also be removed from {affectedPlaylists.map(playlist => playlist.name).join(', ')}.</p>
+              )}
+            </div>
+            {deleteError && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-200">{deleteError}</p>}
+          </div>
+          <div className="flex flex-wrap justify-end gap-2 border-t border-zinc-800 bg-zinc-900/40 px-5 py-4 sm:px-6">
+            <button
+              type="button"
+              onClick={closeDeleteDialog}
+              disabled={deleting}
+              className="min-h-10 cursor-pointer rounded-lg border border-zinc-700 px-4 text-sm font-medium text-zinc-200 transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-300 disabled:cursor-default disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => void remove()}
+              disabled={deleting}
+              className="min-h-10 cursor-pointer rounded-lg bg-red-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-red-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-400 disabled:cursor-default disabled:opacity-60"
+            >
+              {deleting ? 'Deleting…' : 'Delete permanently'}
+            </button>
+          </div>
+        </dialog>
+      )}
 
       {preview && (
         <div
