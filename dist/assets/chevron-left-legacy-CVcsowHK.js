@@ -1,1 +1,0 @@
-System.register(["./chaupal-tv-icon-legacy-Cf0PTBmT.js"],function(e,t){var c;return{setters:[function(e){c=e.C}],execute:function(){e("n",c("check",[["path",{d:"M20 6 9 17l-5-5",key:"1gmf2c"}]])),e("t",c("chevron-left",[["path",{d:"m15 18-6-6 6-6",key:"1wnfg3"}]]))}}});

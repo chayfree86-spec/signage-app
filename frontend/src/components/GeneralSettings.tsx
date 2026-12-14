@@ -21,6 +21,7 @@ export default function GeneralSettings({ slideDuration, mute, onUpdate, onTrigg
   const [publishedApk, setPublishedApk] = useState<PlayerApkRelease | null>(null);
   const [apkFile, setApkFile] = useState<File | null>(null);
   const [apkUploading, setApkUploading] = useState(false);
+  const [showManualUpload, setShowManualUpload] = useState(false);
   const [apkNotice, setApkNotice] = useState('');
   const [apkError, setApkError] = useState('');
   const apkInputRef = useRef<HTMLInputElement | null>(null);
@@ -168,7 +169,7 @@ export default function GeneralSettings({ slideDuration, mute, onUpdate, onTrigg
           <div>
             <h4 className="text-xs font-semibold text-white">TV Player APK &amp; Silent OTA Update</h4>
             <p className="text-[11px] text-zinc-500">
-              Upload a new release APK to automatically update connected Android TV players without using the remote.
+              New TV player builds publish automatically from Git and install silently on connected Android TVs.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-[11px]">
@@ -183,7 +184,7 @@ export default function GeneralSettings({ slideDuration, mute, onUpdate, onTrigg
             <span className="rounded-full border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-zinc-300">
               Server Latest:{' '}
               <strong className="text-yellow-400">
-                {publishedApk ? `v${publishedApk.versionName} (${publishedApk.versionCode})` : 'None'}
+                {publishedApk ? `v${publishedApk.versionName} (${publishedApk.versionCode})` : 'Not published yet'}
               </strong>
             </span>
             {publishedApk && tvStatus?.report?.appVersionCode !== undefined && (
@@ -200,41 +201,74 @@ export default function GeneralSettings({ slideDuration, mute, onUpdate, onTrigg
           </div>
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-          <input
-            ref={apkInputRef}
-            type="file"
-            accept=".apk,application/vnd.android.package-archive"
-            onChange={e => setApkFile(e.target.files?.[0] ?? null)}
-            className="hidden"
-          />
-          <button
-            type="button"
-            onClick={() => apkInputRef.current?.click()}
-            className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2.5 text-xs font-medium text-zinc-200 hover:bg-zinc-900 cursor-pointer transition-colors truncate"
-          >
-            <Upload size={14} className="shrink-0 text-yellow-400" />
-            <span className="truncate">{apkFile ? apkFile.name : 'Choose app-release.apk (version auto-detected)'}</span>
-          </button>
-          <button
-            type="button"
-            disabled={!apkFile || apkUploading}
-            onClick={() => void handleApkUpload()}
-            className="shrink-0 rounded-xl bg-yellow-400 px-4 py-2.5 text-xs font-bold text-black hover:bg-yellow-300 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
-          >
-            {apkUploading ? 'Uploading APK...' : 'Publish OTA Update'}
-          </button>
-          {publishedApk && (
-            <a
-              href={mediaFileUrl(publishedApk.path)}
-              download={`chay-signage-tv-v${publishedApk.versionName}.apk`}
-              className="flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-xs font-semibold text-zinc-200 hover:bg-zinc-900 hover:text-white transition-colors"
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-zinc-900 bg-zinc-950/60 p-3">
+          <div className="space-y-0.5 text-[11px]">
+            {publishedApk ? (
+              <>
+                <p className="font-semibold text-white">
+                  Server APK: v{publishedApk.versionName} (Build {publishedApk.versionCode})
+                </p>
+                <p className="text-zinc-500">
+                  {(publishedApk.sizeBytes / (1024 * 1024)).toFixed(1)} MB · Ready for silent OTA &amp; direct download
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="font-semibold text-zinc-200">No APK published on server yet</p>
+                <p className="text-zinc-500">
+                  Push changes to <code className="text-zinc-400">tv-player/</code> on GitHub to auto-publish, or upload manually.
+                </p>
+              </>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {publishedApk && (
+              <a
+                href={mediaFileUrl(publishedApk.path)}
+                download={`chay-signage-tv-v${publishedApk.versionName}.apk`}
+                className="flex items-center justify-center gap-1.5 rounded-xl bg-yellow-400 px-3.5 py-2 text-xs font-bold text-black hover:bg-yellow-300 transition-colors"
+              >
+                <Download size={14} />
+                <span>Download APK</span>
+              </a>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowManualUpload(v => !v)}
+              className="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs font-medium text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 cursor-pointer transition-colors"
             >
-              <Download size={14} className="text-yellow-400" />
-              <span>Download APK</span>
-            </a>
-          )}
+              {showManualUpload ? 'Hide manual upload' : 'Manual upload'}
+            </button>
+          </div>
         </div>
+
+        {showManualUpload && (
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-1">
+            <input
+              ref={apkInputRef}
+              type="file"
+              accept=".apk,application/vnd.android.package-archive"
+              onChange={e => setApkFile(e.target.files?.[0] ?? null)}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => apkInputRef.current?.click()}
+              className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2.5 text-xs font-medium text-zinc-200 hover:bg-zinc-900 cursor-pointer transition-colors truncate"
+            >
+              <Upload size={14} className="shrink-0 text-yellow-400" />
+              <span className="truncate">{apkFile ? apkFile.name : 'Choose app-release.apk (version auto-detected)'}</span>
+            </button>
+            <button
+              type="button"
+              disabled={!apkFile || apkUploading}
+              onClick={() => void handleApkUpload()}
+              className="shrink-0 rounded-xl bg-yellow-400 px-4 py-2.5 text-xs font-bold text-black hover:bg-yellow-300 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+            >
+              {apkUploading ? 'Uploading APK...' : 'Publish OTA Update'}
+            </button>
+          </div>
+        )}
 
         {(apkNotice || apkError) && (
           <div className="text-[11px]">
