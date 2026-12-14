@@ -166,7 +166,8 @@ function readScreenBundle(): array
         $raw = @file_get_contents($path);
         if (is_string($raw) && $raw !== '') {
             $cached = json_decode($raw, true);
-            if (is_array($cached) && isset($cached['layout']['config'])) {
+            if (is_array($cached) && isset($cached['layout']['config'])
+                && ($cached['layout']['revision'] ?? null) === relLayoutRevision()) {
                 $config = &$cached['layout']['config'];
                 if (isset($config['playerNavigation']['expiresAt']) && (int) $config['playerNavigation']['expiresAt'] <= $now) {
                     unset($config['playerNavigation']);
@@ -465,7 +466,9 @@ try {
         if (!schemaMigrationObjectExists(db(), ['column', 'screen_layout_meta', 'player_navigation'])) {
             applySchemaMigrations(db());
         }
-        respond(relNavigatePlayer($region, $direction, $revision));
+        $layout = relNavigatePlayer($region, $direction, $revision);
+        invalidateScreenBundleCache();
+        respond($layout);
     }
     if ($action === 'screen-launch-app') {
         $packageName = trim((string) ($body['packageName'] ?? ''));
@@ -476,7 +479,9 @@ try {
         if (!schemaMigrationObjectExists(db(), ['column', 'screen_layout_meta', 'player_app_launch'])) {
             applySchemaMigrations(db());
         }
-        respond(relLaunchPlayerApp($packageName, $appName));
+        $layout = relLaunchPlayerApp($packageName, $appName);
+        invalidateScreenBundleCache();
+        respond($layout);
     }
     if ($action === 'layout') {
         $layout = $body['config'] ?? null;
