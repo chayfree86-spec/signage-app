@@ -7,7 +7,14 @@ type TrackSample = { title: string; seconds: number; state: State; kind?: 'youtu
   trackId?: string; previous?: string | null; next?: string | null; navigationId?: number | null };
 export type PlaybackTrack = TrackSample & { region: Region; kind?: 'youtube' | 'image' | 'video' | 'hls'; media?: string; fit?: string; rotation?: number;
   trackId?: string; previous?: string | null; next?: string | null; navigationId?: number | null };
-export type PlaybackReport = { layout: 'split' | 'full' | 'fallback'; revision: number | null; tracks: PlaybackTrack[]; source?: 'android' | 'web' };
+export type PlaybackReport = {
+  layout: 'split' | 'full' | 'fallback';
+  revision: number | null;
+  tracks: PlaybackTrack[];
+  source?: 'android' | 'web';
+  appVersionCode?: number;
+  appVersionName?: string;
+};
 type Reading = { report: PlaybackReport | null; age: number | null };
 type Reader = () => Promise<TrackSample | null> | TrackSample | null;
 

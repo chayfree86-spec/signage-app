@@ -50,9 +50,12 @@ export async function logoutAdmin() {
   session = await apiWrite<AdminSession>('logout', {});
 }
 
-export function uploadFile<T>(action: string, file: Blob, name: string) {
+export function uploadFile<T>(action: string, file: Blob, name: string, fields?: Record<string, string>) {
   const body = new FormData();
   body.append('file', file, name);
+  if (fields) {
+    for (const [key, value] of Object.entries(fields)) body.append(key, value);
+  }
   return apiWrite<T>(action, body);
 }
 

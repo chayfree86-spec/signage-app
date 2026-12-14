@@ -18,6 +18,7 @@ declare global {
 }
 
 export const TV_APPS: TvApp[] = [
+  { id: 'signage', name: 'Chay Signage TV', packageName: 'com.chaychaupal.signage_player', deepLink: '' },
   { id: 'netflix', name: 'Netflix', packageName: 'com.netflix.ninja', deepLink: '' },
   { id: 'jiotv', name: 'JioTV', packageName: 'com.jio.tv', deepLink: '' },
   { id: 'hotstar', name: 'JioHotstar', packageName: 'in.startv.hotstar', deepLink: '' },

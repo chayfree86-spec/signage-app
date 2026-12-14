@@ -169,9 +169,54 @@ function upload(bool $fallback): array
     ]);
 }
 
+function apkUpload(): array
+{
+    $file = $_FILES['file'] ?? null;
+    $limit = 120 * 1024 * 1024;
+    if (!$file || $file['error'] !== UPLOAD_ERR_OK || $file['size'] < 1 || $file['size'] > $limit) {
+        fail(413, 'Upload an Android APK up to 120 MB.');
+    }
+    $originalName = strtolower((string) ($file['name'] ?? ''));
+    if (!str_ends_with($originalName, '.apk')) {
+        fail(415, 'Choose a valid .apk file.');
+    }
+    $versionCode = filter_var($_POST['versionCode'] ?? null, FILTER_VALIDATE_INT);
+    if ($versionCode === false || $versionCode < 1) {
+        fail(422, 'Enter a valid numeric build version code (1 or higher).');
+    }
+    $versionName = trim((string) ($_POST['versionName'] ?? ''));
+    if ($versionName === '' || strlen($versionName) > 40) {
+        fail(422, 'Enter a valid version name (e.g. 0.1.1).');
+    }
+    $tmp = $file['tmp_name'];
+    $fh = fopen($tmp, 'rb');
+    $header = $fh ? fread($fh, 4) : '';
+    if ($fh) fclose($fh);
+    if ($header !== "\x50\x4b\x03\x04") {
+        fail(415, 'Invalid APK archive.');
+    }
+    $hash = hash_file('sha256', $tmp);
+    $name = 'apk-' . $hash . '.apk';
+    $dir = uploadDir();
+    if (!is_dir($dir) && !mkdir($dir, 0750, true) && !is_dir($dir)) fail(503, 'The upload directory is unavailable.');
+    $destination = $dir . '/' . $name;
+    if (!is_file($destination) && !move_uploaded_file($tmp, $destination)) fail(503, 'Could not store this APK file.');
+    if (!schemaMigrationObjectExists(db(), ['column', 'screen_layout_meta', 'player_apk_release'])) {
+        applySchemaMigrations(db());
+    }
+    return relSavePlayerApkRelease([
+        'path' => $name,
+        'sha256' => $hash,
+        'sizeBytes' => (int) $file['size'],
+        'versionCode' => (int) $versionCode,
+        'versionName' => $versionName,
+        'uploadedAt' => time(),
+    ]);
+}
+
 function sendFile(string $name, string $method): never
 {
-    if (!preg_match('/^(?:fallback-)?[a-f0-9]{64}\.(jpg|png|webp|gif|mp4|webm|mov)$/D', $name, $parts)) fail(404, 'File not found.');
+    if (!preg_match('/^(?:fallback-|apk-)?[a-f0-9]{64}\.(jpg|png|webp|gif|mp4|webm|mov|apk)$/D', $name, $parts)) fail(404, 'File not found.');
     $path = uploadDir() . '/' . $name;
     if (!is_file($path) || !is_readable($path)) fail(404, 'File not found.');
     $size = filesize($path);
@@ -179,7 +224,10 @@ function sendFile(string $name, string $method): never
     $end = $size - 1;
     header('Accept-Ranges: bytes');
     header('Cache-Control: public, max-age=31536000, immutable');
-    header('Content-Type: ' . array_search($parts[1], MIME_EXTENSIONS, true));
+    $contentType = $parts[1] === 'apk'
+        ? 'application/vnd.android.package-archive'
+        : array_search($parts[1], MIME_EXTENSIONS, true);
+    header('Content-Type: ' . $contentType);
     header('X-Content-Type-Options: nosniff');
     $range = $_SERVER['HTTP_RANGE'] ?? '';
     if ($range !== '') {
@@ -300,6 +348,7 @@ try {
     session_write_close();
 
     if ($action === 'upload' || $action === 'fallback-upload') respond(upload($action === 'fallback-upload'), 201);
+    if ($action === 'apk-upload') respond(apkUpload(), 201);
 
     $body = readJson();
     if ($action === 'screen-navigation') {

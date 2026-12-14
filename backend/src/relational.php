@@ -227,6 +227,10 @@ function relLayoutConfig(): array
         if (($navigation['expiresAt'] ?? 0) > time()) $config['playerNavigation'] = $navigation;
         $appLaunch = isset($meta['player_app_launch']) ? json_decode($meta['player_app_launch'], true) : null;
         if (($appLaunch['expiresAt'] ?? 0) > time()) $config['playerAppLaunch'] = $appLaunch;
+        $apkRelease = isset($meta['player_apk_release']) ? json_decode($meta['player_apk_release'], true) : null;
+        if (is_array($apkRelease) && !empty($apkRelease['path']) && !empty($apkRelease['versionCode'])) {
+            $config['playerApkRelease'] = $apkRelease;
+        }
         if ($meta && $meta['fallback_path'] !== null) {
             $config['fallback'] = ['path' => $meta['fallback_path'], 'sha256' => $meta['fallback_sha256']];
         }
@@ -299,6 +303,26 @@ function relLaunchPlayerApp(string $packageName, string $appName = ''): array
         ];
         $pdo->prepare('UPDATE screen_layout_meta SET revision = revision + 1, player_app_launch = ? WHERE id = ?')
             ->execute([json_encode($command, JSON_THROW_ON_ERROR), (int) $meta['id']]);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+    return relLayoutRow();
+}
+
+function relSavePlayerApkRelease(array $release): array
+{
+    $pdo = relDb();
+    $pdo->beginTransaction();
+    try {
+        $meta = $pdo->query('SELECT id FROM screen_layout_meta ORDER BY id ASC LIMIT 1 FOR UPDATE')->fetch(PDO::FETCH_ASSOC);
+        if (!$meta) {
+            $pdo->prepare('INSERT INTO screen_layout_meta (revision) VALUES (0)')->execute();
+            $meta = $pdo->query('SELECT id FROM screen_layout_meta ORDER BY id ASC LIMIT 1 FOR UPDATE')->fetch(PDO::FETCH_ASSOC);
+        }
+        $pdo->prepare('UPDATE screen_layout_meta SET revision = revision + 1, player_apk_release = ? WHERE id = ?')
+            ->execute([json_encode($release, JSON_THROW_ON_ERROR), (int) $meta['id']]);
         $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();

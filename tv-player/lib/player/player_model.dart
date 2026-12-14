@@ -23,8 +23,16 @@ class PlayerModel extends ChangeNotifier {
   File? fallback;
   bool online = false;
   ScreenProgram? program;
+  int? appVersionCode;
+  String? appVersionName;
   int? get publishedVolume => _published?.playerVolume;
   AppLaunchCommand? get pendingAppLaunch => _published?.appLaunch;
+  ApkRelease? get pendingApkRelease => _published?.apkRelease;
+  void setAppVersion(int code, String name) {
+    appVersionCode = code;
+    appVersionName = name;
+    notifyListeners();
+  }
   TrackNavigation? navigationFor(String region) {
     final command = _published?.navigation;
     return command?.region == region ? command : null;
@@ -110,6 +118,8 @@ class PlayerModel extends ChangeNotifier {
     try {
       await _repository.report({
         'source': 'android',
+        if (appVersionCode != null) 'appVersionCode': appVersionCode,
+        if (appVersionName != null) 'appVersionName': appVersionName,
         'layout':
             current.panes.every((pane) => pane.tracks.isEmpty) &&
                 fallback != null

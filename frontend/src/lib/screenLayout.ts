@@ -19,6 +19,14 @@ export type ScreenLayout = {
 export type LayoutSlot = { id: string; start: number; end: number; layout: ScreenLayout };
 export type FallbackImage = { path: string; sha256: string };
 export type PlayerNavigation = { id: number; region: PlaybackRegion; from: string; target: string; expiresAt: number };
+export type PlayerApkRelease = {
+  path: string;
+  sha256: string;
+  sizeBytes: number;
+  versionCode: number;
+  versionName: string;
+  uploadedAt: number;
+};
 export type LayoutConfig = {
   defaultLayout: ScreenLayout | null;
   override: ScreenLayout | null;
@@ -26,6 +34,7 @@ export type LayoutConfig = {
   fallback: FallbackImage | null;
   playerVolume?: number | null;
   playerNavigation?: PlayerNavigation | null;
+  playerApkRelease?: PlayerApkRelease | null;
 };
 
 export const EMPTY_LAYOUT_CONFIG: LayoutConfig = {

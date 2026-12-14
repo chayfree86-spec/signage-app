@@ -134,6 +134,7 @@ CREATE TABLE IF NOT EXISTS screen_layout_meta (
     fallback_path VARCHAR(80) NULL,
     fallback_sha256 CHAR(64) NULL,
     player_app_launch JSON NULL,
+    player_apk_release JSON NULL,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

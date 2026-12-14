@@ -84,6 +84,14 @@ class AppLaunchCommand {
   final String appName;
 }
 
+class ApkRelease {
+  const ApkRelease(this.path, this.sha256, this.versionCode, this.versionName);
+  final String path;
+  final String sha256;
+  final int versionCode;
+  final String versionName;
+}
+
 class ScreenProgram {
   const ScreenProgram(this.revision, this.panes, {this.rescue = const []});
   final int? revision;
@@ -126,6 +134,26 @@ class PublishedScreen {
     final appName = entry['appName'];
     return id is int && packageName is String && packageName.isNotEmpty
         ? AppLaunchCommand(id, packageName, appName is String ? appName : '')
+        : null;
+  }
+  ApkRelease? get apkRelease {
+    final entry = object(_config['playerApkRelease']);
+    final path = entry['path'];
+    final hash = entry['sha256'];
+    final versionCode = entry['versionCode'];
+    final versionName = entry['versionName'];
+    return path is String &&
+            path.isNotEmpty &&
+            hash is String &&
+            hash.isNotEmpty &&
+            versionCode is int &&
+            versionCode > 0
+        ? ApkRelease(
+            path,
+            hash,
+            versionCode,
+            versionName is String ? versionName : '',
+          )
         : null;
   }
   int? get playerVolume {

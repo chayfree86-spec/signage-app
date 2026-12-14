@@ -57,6 +57,18 @@ class ScreenRepository {
     return await file.exists() ? file : null;
   }
 
+  Future<File?> downloadApk(ApkRelease release) async {
+    final response = await _client
+        .get(_endpoint('file', {'name': release.path}))
+        .timeout(const Duration(seconds: 90));
+    if (response.statusCode != 200 || response.bodyBytes.isEmpty) return null;
+    final digest = sha256.convert(response.bodyBytes).toString();
+    if (digest != release.sha256) return null;
+    final file = await _file('ota-update-${release.versionCode}.apk');
+    await file.writeAsBytes(response.bodyBytes, flush: true);
+    return file;
+  }
+
   Future<File?> cacheFallback(Json fallback) async {
     final name = fallback['path'];
     final hash = fallback['sha256'];

@@ -10,6 +10,17 @@ interface AppVisual {
 }
 
 const APP_VISUALS: Record<string, AppVisual> = {
+  signage: {
+    badgeClass: 'bg-black border-yellow-500/40',
+    accentBorder: 'hover:border-yellow-400/70',
+    icon: (
+      <svg viewBox="0 0 32 32" className="h-7 w-7" aria-hidden="true">
+        <rect x="4" y="6" width="24" height="16" rx="3" fill="#18181B" stroke="#FACC15" strokeWidth="2" />
+        <path d="M12 26h8" stroke="#FACC15" strokeWidth="2" strokeLinecap="round" />
+        <path d="M13.5 11.2l6 2.8-6 2.8v-5.6z" fill="#FACC15" />
+      </svg>
+    ),
+  },
   netflix: {
     badgeClass: 'bg-black border-zinc-800',
     accentBorder: 'hover:border-[#E50914]/60',

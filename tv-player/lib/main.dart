@@ -31,26 +31,68 @@ class SignageApp extends StatefulWidget {
 
 class _SignageAppState extends State<SignageApp> {
   static const _appsChannel = MethodChannel('com.chaychaupal.signage_player/apps');
+  static const _updaterChannel = MethodChannel('com.chaychaupal.signage_player/updater');
   late final PlayerModel _model;
   int? _lastLaunchedCommandId;
+  int? _attemptedUpdateVersionCode;
+  bool _updatingApk = false;
 
   @override
   void initState() {
     super.initState();
     _model = PlayerModel(widget.repository);
     _model.addListener(_handleModelChange);
+    unawaited(_loadAppVersion());
     unawaited(_model.start());
+  }
+
+  Future<void> _loadAppVersion() async {
+    try {
+      final info = await _updaterChannel.invokeMapMethod<String, dynamic>('getAppInfo');
+      final code = info?['versionCode'];
+      final name = info?['versionName'];
+      if (code is int && name is String && mounted) {
+        _model.setAppVersion(code, name);
+      }
+    } catch (_) {
+      // Ignore on unsupported platforms.
+    }
   }
 
   void _handleModelChange() {
     final command = _model.pendingAppLaunch;
-    if (command == null || _lastLaunchedCommandId == command.id) return;
-    _lastLaunchedCommandId = command.id;
-    unawaited(
-      _appsChannel
-          .invokeMethod<bool>('launchApp', {'packageName': command.packageName})
-          .catchError((Object _) => false),
-    );
+    if (command != null && _lastLaunchedCommandId != command.id) {
+      _lastLaunchedCommandId = command.id;
+      unawaited(
+        _appsChannel
+            .invokeMethod<bool>('launchApp', {'packageName': command.packageName})
+            .catchError((Object _) => false),
+      );
+    }
+
+    final release = _model.pendingApkRelease;
+    final currentCode = _model.appVersionCode;
+    if (release != null &&
+        currentCode != null &&
+        release.versionCode > currentCode &&
+        !_updatingApk &&
+        _attemptedUpdateVersionCode != release.versionCode) {
+      _attemptedUpdateVersionCode = release.versionCode;
+      unawaited(_runOtaUpdate(release));
+    }
+  }
+
+  Future<void> _runOtaUpdate(ApkRelease release) async {
+    _updatingApk = true;
+    try {
+      final apkFile = await widget.repository.downloadApk(release);
+      if (apkFile == null) return;
+      await _updaterChannel.invokeMethod<bool>('installApk', {'path': apkFile.path});
+    } catch (_) {
+      // Next poll or app restart will retry if needed.
+    } finally {
+      _updatingApk = false;
+    }
   }
 
   @override
@@ -122,7 +164,39 @@ class _SignageAppState extends State<SignageApp> {
     theme: ThemeData.dark(),
     home: Scaffold(
       backgroundColor: Colors.black,
-      body: ListenableBuilder(listenable: _model, builder: (_, _) => _render()),
+      body: ListenableBuilder(
+        listenable: _model,
+        builder: (_, _) => Stack(
+          fit: StackFit.expand,
+          children: [
+            _render(),
+            if (_model.appVersionName != null)
+              Positioned(
+                right: 10,
+                bottom: 8,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Colors.black54,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      child: Text(
+                        'v${_model.appVersionName}+${_model.appVersionCode ?? ''}',
+                        style: const TextStyle(
+                          color: Colors.white60,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
     ),
   );
 }
