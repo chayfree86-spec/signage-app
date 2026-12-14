@@ -26,21 +26,11 @@ export async function uploadFallbackImage(file: File) {
   return uploadFile<FallbackImage>('fallback-upload', file, file.name);
 }
 
-export function uploadPlayerApk(file: File, versionCode: number, versionName: string) {
+export function uploadPlayerApk(file: File) {
   if (!file.name.toLowerCase().endsWith('.apk') || file.size === 0 || file.size > 120 * 1024 * 1024) {
     throw new Error('Choose a valid .apk file up to 120 MB.');
   }
-  if (!Number.isInteger(versionCode) || versionCode < 1) {
-    throw new Error('Enter a valid build version code (1 or higher).');
-  }
-  const trimmedName = versionName.trim();
-  if (!trimmedName) {
-    throw new Error('Enter a version name (e.g. 0.1.1).');
-  }
-  return uploadFile<PublishedLayout>('apk-upload', file, file.name, {
-    versionCode: String(versionCode),
-    versionName: trimmedName,
-  });
+  return uploadFile<PublishedLayout>('apk-upload', file, file.name);
 }
 
 export function fallbackImageUrl(image: FallbackImage | null) {

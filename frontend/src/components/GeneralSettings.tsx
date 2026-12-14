@@ -19,8 +19,6 @@ export default function GeneralSettings({ slideDuration, mute, onUpdate, onTrigg
   const [saved, setSaved] = useState(false);
   const [publishedApk, setPublishedApk] = useState<PlayerApkRelease | null>(null);
   const [apkFile, setApkFile] = useState<File | null>(null);
-  const [versionName, setVersionName] = useState('');
-  const [versionCode, setVersionCode] = useState('');
   const [apkUploading, setApkUploading] = useState(false);
   const [apkNotice, setApkNotice] = useState('');
   const [apkError, setApkError] = useState('');
@@ -31,15 +29,7 @@ export default function GeneralSettings({ slideDuration, mute, onUpdate, onTrigg
   useEffect(() => {
     const controller = new AbortController();
     readPublishedLayout(controller.signal)
-      .then(data => {
-        const release = data.config.playerApkRelease ?? null;
-        setPublishedApk(release);
-        if (release) {
-          setVersionCode(String(release.versionCode + 1));
-        } else {
-          setVersionCode('2');
-        }
-      })
+      .then(data => setPublishedApk(data.config.playerApkRelease ?? null))
       .catch(() => {});
     return () => controller.abort();
   }, []);
@@ -50,12 +40,16 @@ export default function GeneralSettings({ slideDuration, mute, onUpdate, onTrigg
     setApkNotice('');
     setApkError('');
     try {
-      const code = Number.parseInt(versionCode, 10);
-      const result = await uploadPlayerApk(apkFile, code, versionName);
-      setPublishedApk(result.config.playerApkRelease ?? null);
+      const result = await uploadPlayerApk(apkFile);
+      const next = result.config.playerApkRelease ?? null;
+      setPublishedApk(next);
       setApkFile(null);
       if (apkInputRef.current) apkInputRef.current.value = '';
-      setApkNotice(`Published APK v${versionName.trim()} (Build ${code}) for silent TV OTA update.`);
+      setApkNotice(
+        next
+          ? `Published APK v${next.versionName} (Build ${next.versionCode}) for silent TV OTA update.`
+          : 'Published APK for silent TV OTA update.'
+      );
     } catch (error) {
       setApkError(error instanceof Error ? error.message : 'APK upload failed.');
     } finally {
@@ -191,71 +185,52 @@ export default function GeneralSettings({ slideDuration, mute, onUpdate, onTrigg
                 {publishedApk ? `v${publishedApk.versionName} (${publishedApk.versionCode})` : 'None'}
               </strong>
             </span>
+            {publishedApk && tvStatus?.report?.appVersionCode !== undefined && (
+              tvStatus.report.appVersionCode >= publishedApk.versionCode ? (
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 font-semibold text-emerald-400">
+                  <Check size={12} /> Up to date
+                </span>
+              ) : (
+                <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 font-semibold text-amber-300">
+                  Update pending
+                </span>
+              )
+            )}
           </div>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-3">
-          <div className="space-y-1">
-            <label className="text-[11px] font-medium text-zinc-400" htmlFor="apk-version-name">
-              Version Name
-            </label>
-            <input
-              id="apk-version-name"
-              type="text"
-              placeholder="0.1.1"
-              value={versionName}
-              onChange={e => setVersionName(e.target.value)}
-              className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-base sm:text-xs text-white placeholder:text-zinc-600 focus:border-yellow-500/60 focus:outline-none"
-            />
-          </div>
-          <div className="space-y-1">
-            <label className="text-[11px] font-medium text-zinc-400" htmlFor="apk-version-code">
-              Build Code (must be higher)
-            </label>
-            <input
-              id="apk-version-code"
-              type="number"
-              min={1}
-              placeholder="2"
-              value={versionCode}
-              onChange={e => setVersionCode(e.target.value)}
-              className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-base sm:text-xs text-white placeholder:text-zinc-600 focus:border-yellow-500/60 focus:outline-none"
-            />
-          </div>
-          <div className="space-y-1">
-            <label className="text-[11px] font-medium text-zinc-400">APK File (.apk)</label>
-            <input
-              ref={apkInputRef}
-              type="file"
-              accept=".apk,application/vnd.android.package-archive"
-              onChange={e => setApkFile(e.target.files?.[0] ?? null)}
-              className="hidden"
-            />
-            <button
-              type="button"
-              onClick={() => apkInputRef.current?.click()}
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-900 cursor-pointer transition-colors truncate"
-            >
-              <Upload size={14} className="shrink-0 text-yellow-400" />
-              <span className="truncate">{apkFile ? apkFile.name : 'Choose app-release.apk'}</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
-          <div className="text-[11px]">
-            {apkNotice && <span className="text-emerald-400">{apkNotice}</span>}
-            {apkError && <span className="text-red-400">{apkError}</span>}
-          </div>
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+          <input
+            ref={apkInputRef}
+            type="file"
+            accept=".apk,application/vnd.android.package-archive"
+            onChange={e => setApkFile(e.target.files?.[0] ?? null)}
+            className="hidden"
+          />
           <button
             type="button"
-            disabled={!apkFile || !versionName.trim() || !versionCode || apkUploading}
+            onClick={() => apkInputRef.current?.click()}
+            className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2.5 text-xs font-medium text-zinc-200 hover:bg-zinc-900 cursor-pointer transition-colors truncate"
+          >
+            <Upload size={14} className="shrink-0 text-yellow-400" />
+            <span className="truncate">{apkFile ? apkFile.name : 'Choose app-release.apk (version auto-detected)'}</span>
+          </button>
+          <button
+            type="button"
+            disabled={!apkFile || apkUploading}
             onClick={() => void handleApkUpload()}
-            className="rounded-xl bg-yellow-400 px-4 py-2 text-xs font-bold text-black hover:bg-yellow-300 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+            className="shrink-0 rounded-xl bg-yellow-400 px-4 py-2.5 text-xs font-bold text-black hover:bg-yellow-300 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
           >
             {apkUploading ? 'Uploading APK...' : 'Publish OTA Update'}
           </button>
         </div>
+
+        {(apkNotice || apkError) && (
+          <div className="text-[11px]">
+            {apkNotice && <span className="text-emerald-400">{apkNotice}</span>}
+            {apkError && <span className="text-red-400">{apkError}</span>}
+          </div>
+        )}
       </div>
     </div>
   );

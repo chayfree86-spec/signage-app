@@ -169,6 +169,8 @@ function upload(bool $fallback): array
     ]);
 }
 
+require_once __DIR__ . '/apk_manifest.php';
+
 function apkUpload(): array
 {
     $file = $_FILES['file'] ?? null;
@@ -180,14 +182,6 @@ function apkUpload(): array
     if (!str_ends_with($originalName, '.apk')) {
         fail(415, 'Choose a valid .apk file.');
     }
-    $versionCode = filter_var($_POST['versionCode'] ?? null, FILTER_VALIDATE_INT);
-    if ($versionCode === false || $versionCode < 1) {
-        fail(422, 'Enter a valid numeric build version code (1 or higher).');
-    }
-    $versionName = trim((string) ($_POST['versionName'] ?? ''));
-    if ($versionName === '' || strlen($versionName) > 40) {
-        fail(422, 'Enter a valid version name (e.g. 0.1.1).');
-    }
     $tmp = $file['tmp_name'];
     $fh = fopen($tmp, 'rb');
     $header = $fh ? fread($fh, 4) : '';
@@ -195,6 +189,12 @@ function apkUpload(): array
     if ($header !== "\x50\x4b\x03\x04") {
         fail(415, 'Invalid APK archive.');
     }
+    $manifest = readApkManifestVersion($tmp);
+    if ($manifest === null) {
+        fail(422, 'Could not read versionCode and versionName from this APK.');
+    }
+    $versionCode = $manifest['versionCode'];
+    $versionName = $manifest['versionName'];
     $hash = hash_file('sha256', $tmp);
     $name = 'apk-' . $hash . '.apk';
     $dir = uploadDir();

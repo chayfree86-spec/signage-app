@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ExternalLink, MonitorSmartphone, RefreshCw } from 'lucide-react';
-import { launchPlayerApp } from '@/lib/screenLayoutStore';
+import { useTVPlayback } from '@/lib/ScreenPlaybackStatus';
+import type { PlayerApkRelease } from '@/lib/screenLayout';
+import { launchPlayerApp, readPublishedLayout } from '@/lib/screenLayoutStore';
 import { TV_APPS, isTvAppInstalled, launchTvApp, nativeBridgeAvailable, type TvApp } from '@/lib/tvApps';
 
 interface AppVisual {
@@ -122,7 +124,9 @@ export default function TvAppLauncher() {
   const [bridgeReady, setBridgeReady] = useState(false);
   const [installed, setInstalled] = useState<Record<string, boolean>>({});
   const [launchingId, setLaunchingId] = useState<string | null>(null);
+  const [publishedApk, setPublishedApk] = useState<PlayerApkRelease | null>(null);
   const [notice, setNotice] = useState('');
+  const tvStatus = useTVPlayback(true);
 
   const scan = () => {
     const ready = nativeBridgeAvailable();
@@ -138,6 +142,11 @@ export default function TvAppLauncher() {
 
   useEffect(() => {
     scan();
+    const controller = new AbortController();
+    readPublishedLayout(controller.signal)
+      .then(data => setPublishedApk(data.config.playerApkRelease ?? null))
+      .catch(() => {});
+    return () => controller.abort();
   }, []);
 
   const open = async (app: TvApp) => {
@@ -208,7 +217,26 @@ export default function TvAppLauncher() {
                   {visual?.icon ?? <MonitorSmartphone size={18} />}
                 </div>
                 <div className="min-w-0">
-                  <span className="block truncate text-xs font-bold text-white">{app.name}</span>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="truncate text-xs font-bold text-white">{app.name}</span>
+                    {app.id === 'signage' && (tvStatus?.report?.appVersionName || publishedApk?.versionName) && (
+                      <span className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold border ${
+                        publishedApk && tvStatus?.report?.appVersionCode !== undefined
+                          ? (tvStatus.report.appVersionCode >= publishedApk.versionCode
+                              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                              : 'bg-amber-500/15 text-amber-300 border-amber-500/30')
+                          : 'bg-yellow-400/15 text-yellow-300 border-yellow-400/25'
+                      }`}>
+                        v{tvStatus?.report?.appVersionName ?? publishedApk?.versionName}
+                        {(tvStatus?.report?.appVersionCode ?? publishedApk?.versionCode)
+                          ? `+${tvStatus?.report?.appVersionCode ?? publishedApk?.versionCode}`
+                          : ''}
+                        {publishedApk && tvStatus?.report?.appVersionCode !== undefined
+                          ? (tvStatus.report.appVersionCode >= publishedApk.versionCode ? ' · Up to date' : ' · Update pending')
+                          : ''}
+                      </span>
+                    )}
+                  </div>
                   <span className={`mt-0.5 inline-flex items-center gap-1 text-[10px] ${
                     bridgeReady ? (ready ? 'text-emerald-400' : 'text-zinc-500') : 'text-yellow-400/90'
                   }`}>
