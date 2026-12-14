@@ -288,7 +288,7 @@ class PublishedScreen {
       default:
         return Pane(
           region,
-          _shop(source['shop'], now),
+          _shop(source['shop'], now, containImages: true),
           muted: selected['audio'] != 'shop',
           paused: paused,
         );
@@ -344,7 +344,7 @@ class PublishedScreen {
     ];
   }
 
-  List<Track> _shop(Object? source, DateTime now) {
+  List<Track> _shop(Object? source, DateTime now, {bool containImages = false}) {
     final choice = object(source);
     final selectedPlaylist = choice['kind'] == 'playlist'
         ? playlists
@@ -372,18 +372,21 @@ class PublishedScreen {
       final itemDurationMs = (item['transition_duration'] as num?)
           ?.toInt()
           .clamp(200, 5000);
+      final kind = item['type'] == 'video' ? TrackKind.video : TrackKind.image;
       output.add(
         Track(
           id: item['id'].toString(),
           title: item['name']?.toString() ?? 'Shop media',
-          kind: item['type'] == 'video' ? TrackKind.video : TrackKind.image,
+          kind: kind,
           source: resolved.toString(),
           duration:
               ((item['slide_duration'] ?? settings['slide_duration']) as num?)
                   ?.toInt()
                   .clamp(1, 86400) ??
               8,
-          fit: item['scale_mode']?.toString() ?? 'cover',
+          fit: containImages && kind == TrackKind.image
+              ? 'contain'
+              : item['scale_mode']?.toString() ?? 'cover',
           rotation: (item['rotation'] as num?)?.toDouble() ?? 0,
           overlay: item['overlay_text']?.toString() ?? '',
           transitionStyle:

@@ -492,6 +492,9 @@ export default function SignagePreview({
     }
   }, [timeTicker, displayIndex, slideStartTime, activeMedia, settings, currentYoutubeIndex, youtubeProgress, youtubeCurrentTime, youtubeDuration, activeYoutubeItems, isScreenPlayer]);
 
+  const scaleMode = (item: MediaItem) =>
+    reportRegion !== 'full' && item.type === 'image' ? 'contain' : item.scale_mode ?? 'cover';
+
   usePlaybackSample(reportRegion, () => {
     if (settings.youtube_enabled) {
       const item = activeYoutubeItems[currentYoutubeIndex];
@@ -527,7 +530,7 @@ export default function SignagePreview({
       title: currentMedia.name,
       kind: currentMedia.type === 'video' ? 'video' as const : 'image' as const,
       media: currentMedia.url,
-      fit: currentMedia.scale_mode ?? 'cover',
+      fit: scaleMode(currentMedia),
       rotation: currentMedia.rotation ?? 0,
       trackId: currentMedia.id,
       previous: previousItem?.id ?? null,
@@ -573,7 +576,7 @@ export default function SignagePreview({
   };
 
   const getScaleModeClass = (item: MediaItem) => {
-    switch (item.scale_mode) {
+    switch (scaleMode(item)) {
       case 'contain':
         return 'object-contain';
       case 'stretch':

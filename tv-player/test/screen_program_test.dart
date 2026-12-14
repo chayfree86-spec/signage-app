@@ -32,6 +32,7 @@ void main() {
   PublishedScreen build({
     Json? override,
     List<Json> slots = const [],
+    Json asset = const {},
   }) => PublishedScreen(
     layout: {
       'revision': 8,
@@ -46,9 +47,20 @@ void main() {
           '{"id":"three","url":"https://youtu.be/ccccccccccc","enabled":true}]}]',
     },
     playlists: const [],
-    assets: [media],
+    assets: [{...media, ...asset}],
     origin: Uri.parse('https://tv.example'),
   );
+
+  test('split panes contain photos and preserve the configured video fit', () {
+    final image = build(override: split, asset: {'scale_mode': 'cover'});
+    expect(image.resolve(instant).panes.first.tracks.single.fit, 'contain');
+    expect(build().resolve(instant).panes.single.tracks.single.fit, 'cover');
+    final video = build(
+      override: split,
+      asset: {'type': 'video', 'scale_mode': 'stretch'},
+    );
+    expect(video.resolve(instant).panes.first.tracks.single.fit, 'stretch');
+  });
 
   test(
     'manual split preserves visual ordering, pause, and enabled track order',
