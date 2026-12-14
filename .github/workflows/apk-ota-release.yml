@@ -54,16 +54,24 @@ jobs:
         working-directory: tv-player
         env:
           SIGNAGE_DEVICE_TOKEN: ${{ secrets.SIGNAGE_DEVICE_TOKEN }}
+          SIGNAGE_OTA_TOKEN: ${{ secrets.SIGNAGE_OTA_TOKEN }}
         run: |
           BUILD_NUM=$((GITHUB_RUN_NUMBER + 1))
           echo "Building APK with build-number=$BUILD_NUM"
           flutter pub get
           flutter analyze
-          if [ -n "$SIGNAGE_DEVICE_TOKEN" ]; then
-            flutter build apk --release --build-number="$BUILD_NUM" --dart-define="SIGNAGE_DEVICE_TOKEN=$SIGNAGE_DEVICE_TOKEN"
-          else
-            flutter build apk --release --build-number="$BUILD_NUM"
-          fi
+          defines_dir=$(mktemp -d)
+          defines_file="$defines_dir/device-defines.json"
+          trap 'if [ -f "$defines_file" ]; then unlink "$defines_file"; fi; rmdir "$defines_dir"' EXIT
+          php -r '
+            require "../backend/src/device_auth.php";
+            $token = otaPlaybackCredential((string) getenv("SIGNAGE_OTA_TOKEN"));
+            if ($token === "") $token = trim((string) getenv("SIGNAGE_DEVICE_TOKEN"));
+            if ($token === "") throw new RuntimeException("TV playback authentication is not configured.");
+            echo "::add-mask::" . $token . PHP_EOL;
+            file_put_contents($argv[1], json_encode(["SIGNAGE_DEVICE_TOKEN" => $token], JSON_THROW_ON_ERROR));
+          ' "$defines_file"
+          flutter build apk --release --build-number="$BUILD_NUM" --dart-define-from-file="$defines_file"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

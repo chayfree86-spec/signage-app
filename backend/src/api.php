@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/layout.php';
 require __DIR__ . '/relational.php';
+require __DIR__ . '/device_auth.php';
 require dirname(__DIR__) . '/database/schema_migrations.php';
 date_default_timezone_set('UTC');
 ini_set('display_errors', '0');
@@ -360,11 +361,9 @@ try {
                 'age' => $row ? (int) $row['age'] : null]);
         }
         if ($method !== 'POST') fail(405, 'Method not allowed.');
-        $expected = trim(config('TV_DEVICE_TOKEN_HASH'));
         $token = trim((string) ($_SERVER['HTTP_X_SIGNAGE_DEVICE'] ?? ''));
-        $deviceAuthorized = $expected !== '' && $token !== '' && hash_equals($expected, hash('sha256', $token));
+        $deviceAuthorized = canReportPlayback($token, trim(config('TV_DEVICE_TOKEN_HASH')), config('SIGNAGE_OTA_TOKEN'));
         if (!localDevelopment() && !$deviceAuthorized) {
-            error_log('Signage playback 403: expected=' . ($expected !== '' ? 'set' : 'empty') . ' token=' . ($token !== '' ? 'present' : 'missing'));
             fail(403, 'This player is not registered to report playback.');
         }
         $report = readJson();

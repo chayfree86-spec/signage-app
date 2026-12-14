@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
@@ -15,6 +16,7 @@ class ScreenRepository {
   final Uri origin;
   final http.Client _client;
   static const _deviceToken = String.fromEnvironment('SIGNAGE_DEVICE_TOKEN');
+  int? _lastReportStatus;
 
   Uri _endpoint(String action, [Map<String, String> extra = const {}]) => origin
       .resolve('/api/index.php')
@@ -122,9 +124,9 @@ class ScreenRepository {
   Future<void> report(Json body) async {
     if (_deviceToken.isEmpty &&
         !['localhost', '127.0.0.1', '::1'].contains(origin.host)) {
-      return;
+      throw const HttpException('TV playback reporting credential is missing.');
     }
-    await _client
+    final response = await _client
         .post(
           _endpoint('screen-playback'),
           headers: {
@@ -134,6 +136,15 @@ class ScreenRepository {
           body: jsonEncode(body),
         )
         .timeout(const Duration(seconds: 4));
+    if (_lastReportStatus != response.statusCode) {
+      _lastReportStatus = response.statusCode;
+      debugPrint('Signage playback report: HTTP ${response.statusCode}');
+    }
+    if (response.statusCode != 200) {
+      throw HttpException(
+        'Playback reporting failed: HTTP ${response.statusCode}',
+      );
+    }
   }
 
   void close() => _client.close();
