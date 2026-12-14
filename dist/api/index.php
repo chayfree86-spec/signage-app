@@ -1,10 +1,7 @@
 <?php
 declare(strict_types=1);
 
-$backend = getenv('SIGNAGE_BACKEND_DIR') ?: dirname(__DIR__) . '/signage-backend';
-if (!is_file($backend . '/src/api.php')) {
-    $backend = dirname(__DIR__, 2) . '/signage-backend';
-}
+$backend = getenv('SIGNAGE_BACKEND_DIR') ?: dirname(__DIR__, 2) . '/backend';
 if (!is_file($backend . '/src/api.php')) {
     http_response_code(503);
     header('Content-Type: application/json');

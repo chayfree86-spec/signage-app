@@ -17,13 +17,10 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - name: Verify the deploy bundle contains the current migrations
+      - name: Verify schema migrations
         run: |
           php backend/tests/schema_migrations_test.php
           source_revision=$(php -r 'require "backend/database/schema_migrations.php"; echo schemaMigrationRevision();')
-          deployed_revision=$(php -r 'require "dist/signage-backend/database/schema_migrations.php"; echo schemaMigrationRevision();')
-          cmp backend/src/api.php dist/signage-backend/src/api.php
-          test "$source_revision" = "$deployed_revision"
           echo "MIGRATION_REVISION=$source_revision" >> "$GITHUB_ENV"
       - name: Wait for hosting and verify migrations ran
         run: |

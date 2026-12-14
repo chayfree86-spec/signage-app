@@ -1,4 +1,4 @@
-import { cp, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 const root = process.cwd();
@@ -6,24 +6,19 @@ const buildDir = path.resolve(root, "../dist");
 const assetsDir = path.join(buildDir, "assets");
 const screenDir = path.join(buildDir, "screen");
 const apiDir = path.join(buildDir, "api");
-const backendDir = path.join(buildDir, "signage-backend");
 
 await mkdir(screenDir, { recursive: true });
 await mkdir(apiDir, { recursive: true });
 await cp(path.join(root, 'src/assets/chaupal-tv-icon.png'), path.join(buildDir, 'favicon.png'));
 
-// Web-root API entry point. It resolves the private backend directory
-// next to the web root (signage-backend) at runtime.
+// Web-root API entry point. Resolves the single root backend/ directory directly.
 await writeFile(
   path.join(apiDir, "index.php"),
   [
     "<?php",
     "declare(strict_types=1);",
     "",
-    "$backend = getenv('SIGNAGE_BACKEND_DIR') ?: dirname(__DIR__) . '/signage-backend';",
-    "if (!is_file($backend . '/src/api.php')) {",
-    "    $backend = dirname(__DIR__, 2) . '/signage-backend';",
-    "}",
+    "$backend = getenv('SIGNAGE_BACKEND_DIR') ?: dirname(__DIR__, 2) . '/backend';",
     "if (!is_file($backend . '/src/api.php')) {",
     "    http_response_code(503);",
     "    header('Content-Type: application/json');",
@@ -34,30 +29,6 @@ await writeFile(
     "",
   ].join("\n")
 );
-
-// Bundle the private backend inside dist so a plain git deploy of dist/
-// carries everything the API needs. The .env file is copied as-is from
-// backend/.env (it is tracked in git per project setup). Uploaded media
-// in backend/storage/ is copied too, otherwise the live DB records point
-// to files that do not exist on the server (404 on action=file).
-const repoRoot = path.resolve(root, "..");
-await cp(path.join(repoRoot, "backend/src"), path.join(backendDir, "src"), { recursive: true });
-await cp(path.join(repoRoot, "backend/database"), path.join(backendDir, "database"), { recursive: true });
-await mkdir(path.join(backendDir, "storage"), { recursive: true });
-try {
-  await cp(path.join(repoRoot, "backend/storage"), path.join(backendDir, "storage"), { recursive: true });
-} catch {
-  // No local uploads yet: keep an empty storage dir with a placeholder.
-  await writeFile(path.join(backendDir, "storage/.gitkeep"), "");
-}
-try {
-  const envContent = await readFile(path.join(repoRoot, "backend/.env"), "utf8");
-  await writeFile(path.join(backendDir, ".env"), envContent);
-} catch {
-  // Local dev without a .env file: the server .env.example is the template.
-  const example = await readFile(path.join(repoRoot, "backend/.env.example"), "utf8").catch(() => "");
-  if (example) await writeFile(path.join(backendDir, ".env.example"), example);
-}
 
 const indexHtml = await buildLegacyFirstIndexHtml("./assets/");
 await writeFile(path.join(buildDir, "index.html"), indexHtml);
@@ -78,8 +49,6 @@ await writeFile(
     "  </FilesMatch>",
     "</IfModule>",
     "RewriteEngine On",
-    // Protect the bundled private backend: only api/index.php is public.
-    "RewriteRule ^signage-backend/(.*)$ - [F,L]",
     "RewriteCond %{REQUEST_FILENAME} !-f",
     "RewriteCond %{REQUEST_FILENAME} !-d",
     "RewriteRule ^ index.html [L]",

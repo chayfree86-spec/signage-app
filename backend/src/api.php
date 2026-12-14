@@ -351,10 +351,13 @@ try {
                 'age' => $row ? (int) $row['age'] : null]);
         }
         if ($method !== 'POST') fail(405, 'Method not allowed.');
-        $expected = config('TV_DEVICE_TOKEN_HASH');
-        $token = $_SERVER['HTTP_X_SIGNAGE_DEVICE'] ?? '';
+        $expected = trim(config('TV_DEVICE_TOKEN_HASH'));
+        $token = trim((string) ($_SERVER['HTTP_X_SIGNAGE_DEVICE'] ?? ''));
         $deviceAuthorized = $expected !== '' && $token !== '' && hash_equals($expected, hash('sha256', $token));
-        if (!localDevelopment() && !$deviceAuthorized) fail(403, 'This player is not registered to report playback.');
+        if (!localDevelopment() && !$deviceAuthorized) {
+            error_log('Signage playback 403: expected=' . ($expected !== '' ? 'set' : 'empty') . ' token=' . ($token !== '' ? 'present' : 'missing'));
+            fail(403, 'This player is not registered to report playback.');
+        }
         $report = readJson();
         $tracks = $report['tracks'] ?? null;
         if (!is_array($tracks) || !array_is_list($tracks) || count($tracks) > 2
