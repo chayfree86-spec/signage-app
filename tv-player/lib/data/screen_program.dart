@@ -53,12 +53,14 @@ class Pane {
     this.muted = true,
     this.paused = false,
     this.loop = true,
+    this.selectedTrackId,
   });
   final String region;
   final List<Track> tracks;
   final bool muted;
   final bool paused;
   final bool loop;
+  final String? selectedTrackId;
   bool get wide => tracks.isNotEmpty && tracks.first.wide;
 
   Track? adjacentTrack(int index, int step) {
@@ -217,12 +219,14 @@ class PublishedScreen {
     if (mode == 'live') {
       final track = _stream(object(selected['stream']));
       if (track != null) {
+        final youtubePaused =
+            track.kind == TrackKind.youtube && settings['youtube_paused'] == true;
         return ScreenProgram(revision, [
           Pane(
             'full',
             [track],
             muted: selected['audio'] != 'stream',
-            paused: selected['topPaused'] == true,
+            paused: selected['topPaused'] == true || youtubePaused,
             loop:
                 track.kind != TrackKind.youtube ||
                 settings['youtube_loop'] != false,
@@ -233,12 +237,18 @@ class PublishedScreen {
     if (selected.isEmpty && settings['youtube_enabled'] == true) {
       final tracks = _youtubeItems(settings['youtube_url']);
       if (tracks.isNotEmpty) {
+        final youtubeActiveId = settings['youtube_active_id']?.toString();
         return ScreenProgram(revision, [
           Pane(
             'full',
             tracks,
             muted: settings['mute'] != false,
+            paused: settings['youtube_paused'] == true,
             loop: settings['youtube_loop'] != false,
+            selectedTrackId:
+                youtubeActiveId != null && youtubeActiveId.isNotEmpty
+                ? youtubeActiveId
+                : null,
           ),
         ], rescue: defaultShops);
       }
@@ -270,12 +280,17 @@ class PublishedScreen {
                 .where((p) => p['id'] == source['playlistId'])
                 .firstOrNull ??
             playlists.firstOrNull;
+        final youtubeActiveId = settings['youtube_active_id']?.toString();
         return Pane(
           region,
           _youtubeItems(matching?['items']),
           muted: selected['audio'] != 'stream',
-          paused: paused,
+          paused: paused || settings['youtube_paused'] == true,
           loop: settings['youtube_loop'] != false,
+          selectedTrackId:
+              youtubeActiveId != null && youtubeActiveId.isNotEmpty
+              ? youtubeActiveId
+              : null,
         );
       case 'stream':
         final track = _stream(object(source['stream']));

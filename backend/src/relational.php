@@ -68,6 +68,7 @@ function relSettingsJson(): array
         'youtube_active_id' => $yt['youtube_active_id'] ?? '',
         'youtube_playlists' => $yt['youtube_playlists'] ?? '',
         'youtube_loop' => (bool) ($yt['youtube_loop'] ?? true),
+        'youtube_paused' => (bool) ($yt['youtube_paused'] ?? false),
     ];
 }
 
@@ -388,7 +389,7 @@ function relSaveSettings(array $patch): array
             ]);
 
         $pdo->prepare('UPDATE youtube_live SET
-            youtube_url = ?, youtube_enabled = ?, youtube_active_id = ?, youtube_playlists = ?, youtube_loop = ?
+            youtube_url = ?, youtube_enabled = ?, youtube_active_id = ?, youtube_playlists = ?, youtube_loop = ?, youtube_paused = ?
             WHERE id = ?')
             ->execute([
                 (string) ($merged['youtube_url'] ?? ''),
@@ -396,6 +397,7 @@ function relSaveSettings(array $patch): array
                 $merged['youtube_active_id'] ?? null,
                 $merged['youtube_playlists'] ?? null,
                 ($merged['youtube_loop'] ?? true) ? 1 : 0,
+                !empty($merged['youtube_paused']) ? 1 : 0,
                 (int) $yt['id'],
             ]);
         $pdo->commit();

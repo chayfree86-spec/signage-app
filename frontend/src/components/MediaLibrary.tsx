@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { FileWarning, Film, ImagePlus, Trash2, Upload, X } from 'lucide-react';
 import { deleteMediaItem, uploadMediaItem, type MediaItem, type Playlist } from '@/lib/db';
 import { ThemedCheckbox, ThemedFileButton } from './ThemedControls';
@@ -46,13 +47,13 @@ function MediaThumb({ asset, onOpen, onSize }: { asset: MediaItem; onOpen: () =>
       aria-label={`Preview ${asset.name}`}
     >
       {unavailable ? (
-        <span className="flex aspect-video items-center justify-center gap-1.5 bg-zinc-900 px-2 text-[11px] font-medium text-zinc-300">
+        <span className="flex aspect-[9/16] w-full items-center justify-center gap-1.5 bg-zinc-900 px-2 text-[11px] font-medium text-zinc-300">
           <FileWarning size={14} className="shrink-0 text-amber-400" aria-hidden="true" />
           File unavailable
         </span>
       ) : asset.type === 'video' ? (
         <video
-          className="aspect-video w-full object-cover"
+          className="aspect-[9/16] w-full object-cover"
           src={asset.url}
           muted
           preload="metadata"
@@ -61,7 +62,7 @@ function MediaThumb({ asset, onOpen, onSize }: { asset: MediaItem; onOpen: () =>
         />
       ) : (
         <img
-          className="aspect-video w-full object-cover transition-transform group-hover:scale-105"
+          className="aspect-[9/16] w-full object-cover transition-transform group-hover:scale-105"
           src={asset.url}
           alt={asset.name}
           loading="lazy"
@@ -388,7 +389,7 @@ export default function MediaLibrary({ assets, playlists, reload }: Props) {
           )}
         </div>
       )}
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10">
         {filtered.map(asset => (
           <article key={asset.id} className={`overflow-hidden rounded-lg border bg-zinc-950/60 transition-colors ${selectedIds.has(asset.id) ? 'border-yellow-500/70' : 'border-zinc-800 hover:border-zinc-700'}`}>
             <MediaThumb
@@ -405,7 +406,7 @@ export default function MediaLibrary({ assets, playlists, reload }: Props) {
                 label={`Select ${asset.name}`}
                 checked={selectedIds.has(asset.id)}
                 disabled={deleting}
-                size="regular"
+                size="small"
                 onChange={checked => {
                   setSelectedIds(previous => {
                     const next = new Set(previous);
@@ -489,41 +490,53 @@ export default function MediaLibrary({ assets, playlists, reload }: Props) {
         </dialog>
       )}
 
-      {preview && (
+      {preview && createPortal(
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-3 sm:p-6 backdrop-blur-md"
           role="dialog"
           aria-modal="true"
           aria-label={`Preview ${preview.name}`}
           onClick={() => setPreview(null)}
         >
-          <div className="w-full max-w-4xl" onClick={event => event.stopPropagation()}>
-            <div className="mb-2 flex items-center justify-between gap-3">
-              <p className="min-w-0 truncate text-sm font-semibold text-white">{preview.name}</p>
+          <div
+            className="w-full max-w-4xl overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950/95 p-3 sm:p-4 shadow-2xl"
+            onClick={event => event.stopPropagation()}
+          >
+            <div className="mb-3 flex items-center justify-between gap-3 border-b border-zinc-900 pb-2.5">
+              <div className="min-w-0">
+                <p className="truncate text-xs sm:text-sm font-semibold text-white">{preview.name}</p>
+                <p className="text-[10px] text-zinc-500">
+                  {preview.type.toUpperCase()}
+                  {preview.size ? ` · ${(preview.size / (1024 * 1024)).toFixed(2)} MB` : ''}
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => setPreview(null)}
-                className="grid h-8 w-8 shrink-0 cursor-pointer place-items-center rounded-full border border-zinc-700 bg-zinc-900 text-zinc-300 transition-colors hover:text-white"
+                className="grid h-8 w-8 shrink-0 cursor-pointer place-items-center rounded-full border border-zinc-800 bg-zinc-900 text-zinc-300 transition-colors hover:border-zinc-700 hover:text-white"
                 aria-label="Close preview"
               >
                 <X size={15} />
               </button>
             </div>
-            {preview.available === false || previewFailed ? (
-              <div className="grid min-h-40 place-items-center rounded-xl border border-zinc-800 bg-zinc-950 p-5 text-center text-sm text-zinc-300">
-                <div className="space-y-2">
-                  <FileWarning size={22} className="mx-auto text-amber-400" aria-hidden="true" />
-                  <p className="font-semibold text-white">Preview unavailable</p>
-                  <p>Upload the original file again to restore access.</p>
+            <div className="overflow-hidden rounded-xl border border-zinc-900 bg-black">
+              {preview.available === false || previewFailed ? (
+                <div className="grid min-h-48 place-items-center p-6 text-center text-sm text-zinc-300">
+                  <div className="space-y-2">
+                    <FileWarning size={22} className="mx-auto text-amber-400" aria-hidden="true" />
+                    <p className="font-semibold text-white">Preview unavailable</p>
+                    <p className="text-xs text-zinc-500">Upload the original file again to restore access.</p>
+                  </div>
                 </div>
-              </div>
-            ) : preview.type === 'video' ? (
-              <video className="max-h-[80vh] w-full rounded-xl border border-zinc-800 bg-black object-contain" src={preview.url} controls autoPlay muted onError={() => setPreviewFailed(true)} />
-            ) : (
-              <img className="max-h-[80vh] w-full rounded-xl border border-zinc-800 bg-black object-contain" src={preview.url} alt={preview.name} onError={() => setPreviewFailed(true)} />
-            )}
+              ) : preview.type === 'video' ? (
+                <video className="mx-auto max-h-[75dvh] w-full object-contain" src={preview.url} controls autoPlay muted onError={() => setPreviewFailed(true)} />
+              ) : (
+                <img className="mx-auto max-h-[75dvh] w-full object-contain" src={preview.url} alt={preview.name} onError={() => setPreviewFailed(true)} />
+              )}
+            </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </section>
   );

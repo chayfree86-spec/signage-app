@@ -27,6 +27,7 @@ const FALLBACK_SETTINGS: SignageSettings = {
   youtube_active_id: '',
   youtube_playlists: '',
   youtube_loop: true,
+  youtube_paused: false,
 };
 
 export default function ScreenPage() {

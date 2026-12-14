@@ -1,0 +1,1 @@
+ALTER TABLE youtube_live ADD COLUMN youtube_paused TINYINT(1) NOT NULL DEFAULT 0;

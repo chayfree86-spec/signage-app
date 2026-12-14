@@ -3,6 +3,7 @@ import {
   ToggleLeft, 
   ToggleRight, 
   Play, 
+  Pause,
   Link2, 
   VolumeX, 
   RotateCw,
@@ -17,6 +18,7 @@ import {
   FolderPlus
 } from 'lucide-react';
 import { YouTubeItem, YouTubePlaylist } from '@/lib/db';
+import { useTVPlayback } from '@/lib/ScreenPlaybackStatus';
 
 const Youtube = (props: React.SVGProps<SVGSVGElement> & { size?: number }) => (
   <svg
@@ -41,9 +43,10 @@ interface YouTubeControlProps {
   enabled: boolean;
   mute: boolean;
   loop?: boolean;
-  onUpdate: (settings: { youtube_url?: string; youtube_enabled?: boolean; mute?: boolean; youtube_active_id?: string; youtube_playlists?: string; youtube_loop?: boolean }) => Promise<void>;
+  onUpdate: (settings: { youtube_url?: string; youtube_enabled?: boolean; mute?: boolean; youtube_active_id?: string; youtube_playlists?: string; youtube_loop?: boolean; youtube_paused?: boolean }) => Promise<void>;
   slideDuration?: number;
   activeId?: string;
+  paused?: boolean;
 }
 
 // Parse YouTube ID from standard watch link, share link, or embed link
@@ -273,7 +276,7 @@ function readStoredYouTubePlaylistId(): string | null {
   }
 }
 
-export default function YouTubeControl({ url, playlistsData, enabled, mute, loop = true, onUpdate, slideDuration = 8, activeId }: YouTubeControlProps) {
+export default function YouTubeControl({ url, playlistsData, enabled, mute, loop = true, onUpdate, slideDuration = 8, activeId, paused = false }: YouTubeControlProps) {
   const [playlists, setPlaylists] = useState<YouTubePlaylist[]>([]);
   const prevUrlRef = useRef<string>(url);
   const prevPlaylistsDataRef = useRef<string | undefined>(playlistsData);
@@ -318,6 +321,8 @@ export default function YouTubeControl({ url, playlistsData, enabled, mute, loop
 
   const [playingState, setPlayingState] = useState<{ itemId: string | null; progress: number }>({ itemId: null, progress: 0 });
   const [syncingNow, setSyncingNow] = useState(false);
+  const tvPlayback = useTVPlayback(selectedPlaylistId !== null);
+  const liveTvTrack = tvPlayback?.report?.tracks.find(track => track.kind === 'youtube');
 
   // Initialize and load playlists from props (DB) or Local Storage
   useEffect(() => {
@@ -600,7 +605,7 @@ export default function YouTubeControl({ url, playlistsData, enabled, mute, loop
   };
 
   const handlePlayNow = (id: string) => {
-    onUpdate({ youtube_active_id: id });
+    void onUpdate({ youtube_active_id: id, youtube_paused: false });
     if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
       const channel = new window.BroadcastChannel('signage_play_status');
       channel.postMessage({
@@ -609,6 +614,14 @@ export default function YouTubeControl({ url, playlistsData, enabled, mute, loop
       });
       channel.close();
     }
+  };
+
+  const handleTogglePlayPause = (id: string, isCurrentlyPlaying: boolean, isCurrentlyPaused: boolean) => {
+    if (isCurrentlyPlaying && !isCurrentlyPaused) {
+      void onUpdate({ youtube_paused: true });
+      return;
+    }
+    handlePlayNow(id);
   };
 
   const handleInputChange = (id: string, value: string) => {
@@ -937,11 +950,16 @@ export default function YouTubeControl({ url, playlistsData, enabled, mute, loop
               const videoId = getYouTubeId(currentInput);
               const savedVideoId = getYouTubeId(item.url);
 
-              // Calculate if this stream is currently playing using broadcast playingState or activeId fallback
-              const isPlaying = enabled && (
-                playingState.itemId === item.id || 
-                (!playingState.itemId && activeId === item.id)
+              // Calculate if this stream is currently playing using live TV status, broadcast playingState, or activeId fallback
+              const isTvPlaying = Boolean(
+                liveTvTrack &&
+                savedVideoId &&
+                (liveTvTrack.trackId === item.id || (!liveTvTrack.trackId && liveTvTrack.media === savedVideoId))
               );
+              const isPlaying = liveTvTrack
+                ? isTvPlaying
+                : (enabled && (playingState.itemId === item.id || (!playingState.itemId && activeId === item.id)));
+              const isPaused = isPlaying && (paused || liveTvTrack?.state === 'paused');
               const progressPercent = isPlaying ? playingState.progress : 0;
 
               return (
@@ -951,7 +969,14 @@ export default function YouTubeControl({ url, playlistsData, enabled, mute, loop
                     isPlaying ? 'border-emerald-500/50' : 'border-zinc-800'
                   }`}
                 >
-                  <div className="relative aspect-video overflow-hidden bg-black">
+                  <div
+                    onClick={() => {
+                      if (item.enabled && savedVideoId) {
+                        handleTogglePlayPause(item.id, isPlaying, isPaused);
+                      }
+                    }}
+                    className={`relative aspect-video overflow-hidden bg-black ${item.enabled && savedVideoId ? 'cursor-pointer' : ''}`}
+                  >
                   {videoId ? (
                     <img
                       src={`https://img.youtube.com/vi/${videoId}/mqdefault.jpg`}
@@ -962,6 +987,20 @@ export default function YouTubeControl({ url, playlistsData, enabled, mute, loop
                     />
                   ) : (
                     <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(239,68,68,0.03)_0%,transparent_70%)] opacity-80" />
+                  )}
+
+                  {item.enabled && savedVideoId && (
+                    <div className={`absolute inset-0 flex items-center justify-center transition-opacity ${
+                      isPlaying ? 'bg-black/20 opacity-100' : 'bg-black/35 opacity-0 group-hover:opacity-100'
+                    }`}>
+                      <span className={`grid h-10 w-10 place-items-center rounded-full border shadow-lg backdrop-blur-sm ${
+                        isPlaying && !isPaused
+                          ? 'border-amber-400/50 bg-black/75 text-amber-300'
+                          : 'border-emerald-400/50 bg-black/75 text-emerald-300'
+                      }`}>
+                        {isPlaying && !isPaused ? <Pause size={16} /> : <Play size={16} className="ml-0.5" />}
+                      </span>
+                    </div>
                   )}
 
                   {/* Central status notification overlays */}
@@ -994,9 +1033,13 @@ export default function YouTubeControl({ url, playlistsData, enabled, mute, loop
                         #{index + 1}
                       </span>
                       {isPlaying && (
-                        <span className="flex items-center gap-0.5 px-1 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-[8px] font-extrabold text-emerald-450 tracking-wider shadow-md animate-pulse">
-                          <span className="w-1 h-1 rounded-full bg-emerald-400 animate-ping" />
-                          LIVE
+                        <span className={`flex items-center gap-0.5 px-1 py-0.5 rounded border text-[8px] font-extrabold tracking-wider shadow-md ${
+                          isPaused
+                            ? 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+                            : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-450 animate-pulse'
+                        }`}>
+                          <span className={`w-1 h-1 rounded-full ${isPaused ? 'bg-amber-400' : 'bg-emerald-400 animate-ping'}`} />
+                          {isPaused ? 'PAUSED' : 'LIVE'}
                         </span>
                       )}
                     </div>
@@ -1030,6 +1073,23 @@ export default function YouTubeControl({ url, playlistsData, enabled, mute, loop
                         title={item.title || currentInput}
                       />
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleTogglePlayPause(item.id, isPlaying, isPaused)}
+                      disabled={!item.enabled || !savedVideoId}
+                      aria-label={isPlaying && !isPaused ? `Pause slot ${index + 1} on TV` : `Play slot ${index + 1} on TV`}
+                      title={isPlaying && !isPaused ? 'Pause video on TV' : 'Play video on TV'}
+                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md border transition-colors ${
+                        !item.enabled || !savedVideoId
+                          ? 'border-zinc-850/50 bg-zinc-900/80 text-zinc-600 opacity-50 cursor-not-allowed'
+                          : isPlaying && !isPaused
+                            ? 'border-amber-500/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 cursor-pointer'
+                            : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 cursor-pointer'
+                      }`}
+                    >
+                      {isPlaying && !isPaused ? <Pause size={12} /> : <Play size={12} className="ml-0.5" />}
+                    </button>
 
                     <button
                       onClick={() => handleSaveItem(item.id)}

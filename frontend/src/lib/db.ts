@@ -70,6 +70,7 @@ export interface SignageSettings {
   youtube_active_id?: string;
   youtube_playlists?: string;
   youtube_loop?: boolean;
+  youtube_paused?: boolean;
 }
 
 const SUPPORTED_IMAGE_EXTENSIONS = new Set([
@@ -134,6 +135,7 @@ const DEFAULT_SETTINGS: SignageSettings = {
   youtube_active_id: '',
   youtube_playlists: '',
   youtube_loop: true,
+  youtube_paused: false,
 };
 
 const CONTENT_UPDATE_CHANNEL = 'signage_content_updates';

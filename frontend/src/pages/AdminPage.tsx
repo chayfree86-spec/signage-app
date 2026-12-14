@@ -396,6 +396,7 @@ function AdminDashboard({ logout }: { logout?: () => Promise<void> }) {
                       onUpdate={handleSettingsUpdate}
                       slideDuration={settings.slide_duration}
                       activeId={settings.youtube_active_id}
+                      paused={Boolean(settings.youtube_paused)}
                     />
                   )}
                 </div>

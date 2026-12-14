@@ -68,6 +68,13 @@ class _PlaybackPaneState extends State<PlaybackPane> {
   @override
   void initState() {
     super.initState();
+    final selectedId = widget.pane.selectedTrackId;
+    if (selectedId != null) {
+      final initial = widget.pane.tracks.indexWhere(
+        (track) => track.id == selectedId,
+      );
+      if (initial >= 0) _index = initial;
+    }
     _startTrack();
     _ticker = Timer.periodic(const Duration(milliseconds: 500), (_) => _tick());
   }
@@ -79,15 +86,27 @@ class _PlaybackPaneState extends State<PlaybackPane> {
     if (_imageReady && current?.identity == _displayedImage?.identity) {
       _displayedImage = current;
     }
+    final selectedChanged =
+        widget.pane.selectedTrackId != oldWidget.pane.selectedTrackId &&
+        widget.pane.selectedTrackId != null;
     if (!_sameQueue(oldWidget.pane.tracks, widget.pane.tracks)) {
       _lastNavigationId = widget.navigation?.id ?? _lastNavigationId;
+      final selectedIndex = selectedChanged
+          ? widget.pane.tracks.indexWhere(
+              (track) => track.id == widget.pane.selectedTrackId,
+            )
+          : -1;
       final previous = oldWidget.pane.tracks.elementAtOrNull(_index)?.identity;
-      final next = widget.pane.tracks.indexWhere(
-        (track) => track.identity == previous,
-      );
+      final next = selectedIndex >= 0
+          ? selectedIndex
+          : widget.pane.tracks.indexWhere(
+              (track) => track.identity == previous,
+            );
       _index = next < 0 ? 0 : next;
       _failures = 0;
       _startTrack();
+    } else if (selectedChanged && _applySelectedTrack()) {
+      return;
     } else if (_applyNavigation()) {
       return;
     } else if (_unavailable && oldWidget.pane.paused && !widget.pane.paused) {
@@ -98,6 +117,17 @@ class _PlaybackPaneState extends State<PlaybackPane> {
     } else if (oldWidget.volume != widget.volume) {
       unawaited(_applyVolume());
     }
+  }
+
+  bool _applySelectedTrack() {
+    final targetId = widget.pane.selectedTrackId;
+    if (targetId == null) return false;
+    final next = widget.pane.tracks.indexWhere((track) => track.id == targetId);
+    if (next < 0 || next == _index) return false;
+    _index = next;
+    _failures = 0;
+    _startTrack();
+    return true;
   }
 
   bool _applyNavigation() {

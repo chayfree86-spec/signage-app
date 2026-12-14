@@ -545,8 +545,8 @@ export function ThemedCheckbox({ checked, onChange, label, disabled = false, siz
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`grid shrink-0 cursor-pointer place-items-center rounded-md border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-400 disabled:cursor-default disabled:opacity-50 ${size === 'regular' ? 'size-6' : 'size-4'} ${
-        checked ? 'border-yellow-500 bg-yellow-500 text-black' : 'border-zinc-500 bg-zinc-950 text-transparent hover:border-zinc-300'
+      className={`grid shrink-0 cursor-pointer place-items-center rounded-[5px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-400 disabled:cursor-default disabled:opacity-50 ${size === 'regular' ? 'size-6' : 'size-4'} ${
+        checked ? 'bg-yellow-500 text-black' : 'bg-zinc-800/80 text-transparent hover:bg-zinc-700'
       }`}
     >
       <Check size={size === 'regular' ? 12 : 11} strokeWidth={3} aria-hidden="true" />

@@ -14,7 +14,7 @@ import LayoutPlayback from './LayoutPlayback';
 import { ScreenNowPlaying, TV_PLAYBACK_FRESH_MS, useTVPlayback } from '@/lib/ScreenPlaybackStatus';
 import TvPlaybackPreview from './TvPlaybackPreview';
 import LayoutCardPicker from './LayoutCardPicker';
-import { ThemedDateTimePicker, ThemedFileButton, ThemedSelect } from './ThemedControls';
+import { ThemedDateTimePicker, ThemedFileButton, ThemedSelect, ThemedSlider } from './ThemedControls';
 
 const field = 'min-w-0 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus-visible:outline-2 focus-visible:outline-yellow-400';
 const secondary = 'rounded-lg border border-zinc-700 px-3.5 py-2.5 text-sm font-semibold hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-yellow-400 disabled:opacity-40';
@@ -130,6 +130,12 @@ export default function ScreenLayoutControl({ playlists, assets, activeItems, se
   const [now, setNow] = useState(Date.now);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
+
+  useEffect(() => {
+    if (!notice || notice.error) return;
+    const timer = window.setTimeout(() => setNotice(null), 3000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
   const [image, setImage] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [draftPreview, setDraftPreview] = useState(false);
@@ -498,15 +504,15 @@ export default function ScreenLayoutControl({ playlists, assets, activeItems, se
             <div className="flex flex-col sm:flex-row sm:items-end gap-3">
               <div className="min-w-0 w-full flex-1">
                 <Field label={`TV player volume · ${playerVolume}%`}>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={playerVolume}
-                    disabled={pendingDisabled}
-                    onChange={event => setVolumeDraft(event.currentTarget.valueAsNumber)}
-                    className="w-full accent-yellow-400"
-                  />
+                  <div className={pendingDisabled ? 'pointer-events-none opacity-50' : ''}>
+                    <ThemedSlider
+                      value={playerVolume}
+                      min={0}
+                      max={100}
+                      onChange={setVolumeDraft}
+                      label="TV player volume"
+                    />
+                  </div>
                 </Field>
               </div>
               <button
