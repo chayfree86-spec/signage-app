@@ -87,7 +87,7 @@ jobs:
             echo "SIGNAGE_OTA_TOKEN secret is not configured. Skipping automatic OTA server publish."
             exit 0
           fi
-          curl --fail --silent --show-error --connect-timeout 30 --max-time 300 --retry 2 --retry-delay 5 \
+          curl -4 --fail --silent --show-error --connect-timeout 60 --max-time 600 --retry 4 --retry-delay 5 --retry-all-errors \
             -H "X-Ota-Token: $SIGNAGE_OTA_TOKEN" \
             -F "file=@tv-player/build/app/outputs/flutter-apk/app-release.apk" \
             "https://tv.chaychaupal.com/api/index.php?action=apk-upload"
