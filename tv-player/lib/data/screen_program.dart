@@ -388,9 +388,10 @@ class PublishedScreen {
           ?.toInt()
           .clamp(200, 5000);
       final rawType = item['type']?.toString();
+      final itemId = item['id']?.toString() ?? '';
       final kind = rawType == 'video'
           ? TrackKind.video
-          : rawType == 'menu'
+          : (rawType == 'menu' || itemId.startsWith('menu-'))
           ? TrackKind.menu
           : TrackKind.image;
       output.add(

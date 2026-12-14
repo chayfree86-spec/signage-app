@@ -219,7 +219,7 @@ function SortablePlaylistMediaCard({
               <Film size={14} className="text-yellow-400" />
             </div>
           </>
-        ) : item.type === 'menu' ? (
+        ) : item.type === 'menu' || item.id.startsWith('menu-') ? (
           <div className="flex h-full w-full flex-col items-center justify-center gap-1 bg-gradient-to-br from-amber-950/60 via-zinc-950 to-black p-2 text-center">
             <UtensilsCrossed size={16} className="text-yellow-400" />
             <span className="text-[8px] font-bold uppercase tracking-wider text-yellow-300">Live Menu</span>
@@ -284,7 +284,7 @@ const PlaylistCard: React.FC<PlaylistCardProps> = ({
   onToggleActive,
   onDelete
 }) => {
-  const slideshowItems = playlist.items.filter(item => item.active && (item.type === 'image' || item.type === 'video' || item.type === 'menu'));
+  const slideshowItems = playlist.items.filter(item => item.active && (item.type === 'image' || item.type === 'video' || item.type === 'menu' || item.id.startsWith('menu-')));
   const [currentIndex, setCurrentIndex] = useState(0);
 
   useEffect(() => {
@@ -330,7 +330,7 @@ const PlaylistCard: React.FC<PlaylistCardProps> = ({
                   loop
                   playsInline
                 />
-              ) : item.type === 'menu' ? (
+              ) : item.type === 'menu' || item.id.startsWith('menu-') ? (
                 <div
                   key={item.id}
                   className={`absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-amber-950/70 via-zinc-950 to-black p-3 text-center transition-opacity duration-1000 ${
@@ -1475,7 +1475,7 @@ export default function PlaylistManager({
                     const items = managedPlaylist?.items || [];
                     return items.map((item, idx) => {
                       const startLabel = `${String(Math.floor(elapsed / 60)).padStart(2, '0')}:${String(elapsed % 60).padStart(2, '0')}`;
-                      if (item.type === 'image' || item.type === 'menu') elapsed += item.slide_duration || 8;
+                      if (item.type === 'image' || item.type === 'menu' || item.id.startsWith('menu-')) elapsed += item.slide_duration || 8;
                       const nextItem = items.length > 1 ? items[(idx + 1) % items.length] : null;
                       const cutStyle = (nextItem?.transition_style || managedPlaylist?.transition_style || 'fade-scale') as TransitionStyle;
                       const cutDurationMs = nextItem?.transition_duration ?? managedPlaylist?.transition_duration ?? 500;
