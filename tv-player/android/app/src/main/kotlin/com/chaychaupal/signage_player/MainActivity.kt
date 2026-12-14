@@ -113,8 +113,12 @@ class MainActivity : FlutterActivity() {
         if (packageName == this.packageName) {
             return Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
         }
-        return packageManager.getLeanbackLaunchIntentForPackage(packageName)
+        val intent = packageManager.getLeanbackLaunchIntentForPackage(packageName)
             ?: packageManager.getLaunchIntentForPackage(packageName)
+        // Older Google Play archives resolve to a restore stub instead of the app.
+        return intent?.takeUnless {
+            it.component?.className == "com.google.android.archive.ReactivateActivity"
+        }
     }
 
     private fun installSilently(apkFile: File): Boolean {
