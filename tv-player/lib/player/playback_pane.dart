@@ -61,6 +61,10 @@ class _PlaybackPaneState extends State<PlaybackPane> {
   @override
   void didUpdateWidget(covariant PlaybackPane oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final current = _track;
+    if (_imageReady && current?.identity == _displayedImage?.identity) {
+      _displayedImage = current;
+    }
     if (!_sameQueue(oldWidget.pane.tracks, widget.pane.tracks)) {
       _lastNavigationId = widget.navigation?.id ?? _lastNavigationId;
       final previous = oldWidget.pane.tracks.elementAtOrNull(_index)?.identity;
