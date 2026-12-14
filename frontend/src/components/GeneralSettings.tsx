@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Monitor, Settings, Upload, Volume2, VolumeX } from 'lucide-react';
+import { Check, Download, Monitor, Settings, Upload, Volume2, VolumeX } from 'lucide-react';
 import type { SignageSettings } from '@/lib/db';
+import { mediaFileUrl } from '@/lib/api';
 import { useTVPlayback } from '@/lib/ScreenPlaybackStatus';
 import type { PlayerApkRelease } from '@/lib/screenLayout';
 import { readPublishedLayout, uploadPlayerApk } from '@/lib/screenLayoutStore';
@@ -223,6 +224,16 @@ export default function GeneralSettings({ slideDuration, mute, onUpdate, onTrigg
           >
             {apkUploading ? 'Uploading APK...' : 'Publish OTA Update'}
           </button>
+          {publishedApk && (
+            <a
+              href={mediaFileUrl(publishedApk.path)}
+              download={`chay-signage-tv-v${publishedApk.versionName}.apk`}
+              className="flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-xs font-semibold text-zinc-200 hover:bg-zinc-900 hover:text-white transition-colors"
+            >
+              <Download size={14} className="text-yellow-400" />
+              <span>Download APK</span>
+            </a>
+          )}
         </div>
 
         {(apkNotice || apkError) && (

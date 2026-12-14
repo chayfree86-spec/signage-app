@@ -228,6 +228,9 @@ function sendFile(string $name, string $method): never
         ? 'application/vnd.android.package-archive'
         : array_search($parts[1], MIME_EXTENSIONS, true);
     header('Content-Type: ' . $contentType);
+    if ($parts[1] === 'apk') {
+        header('Content-Disposition: attachment; filename="chay-signage-tv.apk"');
+    }
     header('X-Content-Type-Options: nosniff');
     $range = $_SERVER['HTTP_RANGE'] ?? '';
     if ($range !== '') {
@@ -336,6 +339,13 @@ try {
         fail(404, 'Unknown endpoint.');
     }
     if ($method !== 'POST') fail(405, 'Method not allowed.');
+    if ($action === 'apk-upload') {
+        $otaToken = getenv('SIGNAGE_OTA_TOKEN') ?: '';
+        $providedToken = (string) ($_SERVER['HTTP_X_OTA_TOKEN'] ?? '');
+        if ($otaToken !== '' && $providedToken !== '' && hash_equals($otaToken, $providedToken)) {
+            respond(apkUpload(), 201);
+        }
+    }
     startSession();
     requireToken();
     if ($action === 'login') respond(login(readJson()));

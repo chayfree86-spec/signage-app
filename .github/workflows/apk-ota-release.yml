@@ -1,0 +1,63 @@
+name: Build and Publish TV Player APK (OTA)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tv-player/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: signage-tv-apk-ota
+  cancel-in-progress: true
+
+jobs:
+  build-and-publish-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Build release APK with incremented build number
+        working-directory: tv-player
+        run: |
+          BUILD_NUM=$((GITHUB_RUN_NUMBER + 1))
+          echo "Building APK with build-number=$BUILD_NUM"
+          flutter pub get
+          flutter analyze
+          flutter build apk --release --build-number="$BUILD_NUM"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: chay-signage-tv-apk
+          path: tv-player/build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Publish OTA update to server
+        env:
+          SIGNAGE_OTA_TOKEN: ${{ secrets.SIGNAGE_OTA_TOKEN }}
+        run: |
+          if [ -z "$SIGNAGE_OTA_TOKEN" ]; then
+            echo "SIGNAGE_OTA_TOKEN secret is not configured. Skipping automatic OTA server publish."
+            exit 0
+          fi
+          curl --fail --silent --show-error --max-time 120 \
+            -H "X-Ota-Token: $SIGNAGE_OTA_TOKEN" \
+            -F "file=@tv-player/build/app/outputs/flutter-apk/app-release.apk" \
+            "https://tv.chaychaupal.com/api/index.php?action=apk-upload"
+          echo ""
+          echo "Published OTA APK to https://tv.chaychaupal.com"
