@@ -178,14 +178,14 @@ export default function MenuBoardPreview({ apiBaseUrl, title }: { apiBaseUrl: st
         </div>
       )}
       <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black via-black/85 to-transparent px-3 pb-3 pt-8">
-        <div className="flex items-end justify-between gap-2">
-          <div className="min-w-0">
-            <span className="inline-block rounded-full border border-yellow-400/40 bg-yellow-400/15 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-yellow-300">
-              {item.categoryName}
-            </span>
-            <p className="mt-1 truncate text-sm font-extrabold text-white">{item.name}</p>
-          </div>
-          <span className="shrink-0 rounded-lg bg-yellow-400 px-2.5 py-1 text-xs font-black text-black">
+        <span className="inline-block max-w-full truncate rounded-full border border-yellow-400/40 bg-yellow-400/15 px-2 py-0.5 align-top text-[9px] font-extrabold uppercase tracking-wider text-yellow-300">
+          {item.categoryName}
+        </span>
+        <div className="mt-1 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3">
+          <p dir="auto" className="line-clamp-2 text-sm font-extrabold leading-[1.35] text-white [overflow-wrap:anywhere]">
+            {item.name}
+          </p>
+          <span className="whitespace-nowrap rounded-lg bg-yellow-400 px-2.5 py-1 text-xs font-black tabular-nums text-black">
             {formatInr(item.price)}
           </span>
         </div>
