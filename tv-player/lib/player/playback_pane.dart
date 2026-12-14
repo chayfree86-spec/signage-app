@@ -48,6 +48,7 @@ class _PlaybackPaneState extends State<PlaybackPane> {
   bool _unavailable = false;
   bool _youtubeHasPlayed = false;
   String _youtubeState = 'loading';
+  Track? _displayedImage;
   Track? get _track => widget.pane.tracks.elementAtOrNull(_index);
 
   @override
@@ -86,7 +87,9 @@ class _PlaybackPaneState extends State<PlaybackPane> {
     if (command == null || command.id == _lastNavigationId) return false;
     _lastNavigationId = command.id;
     if (_track?.id != command.from) return false;
-    final next = widget.pane.tracks.indexWhere((track) => track.id == command.target);
+    final next = widget.pane.tracks.indexWhere(
+      (track) => track.id == command.target,
+    );
     if (next < 0 || next == _index) return false;
     _index = next;
     _failures = 0;
@@ -118,11 +121,14 @@ class _PlaybackPaneState extends State<PlaybackPane> {
       ..stop()
       ..reset();
     final track = _track;
-    widget.onSample(
-      track == null
-          ? null
-          : {..._trackReport(track), 'seconds': 0, 'state': 'loading'},
-    );
+    if (track?.kind != TrackKind.image) _displayedImage = null;
+    if (_displayedImage == null) {
+      widget.onSample(
+        track == null
+            ? null
+            : {..._trackReport(track), 'seconds': 0, 'state': 'loading'},
+      );
+    }
     final previousVideo = _video;
     _video = null;
     if (previousVideo != null) unawaited(previousVideo.dispose());
@@ -183,7 +189,13 @@ class _PlaybackPaneState extends State<PlaybackPane> {
     }
 
     _closeYoutube();
-    if (track?.kind == TrackKind.video || track?.kind == TrackKind.hls) {
+    if (track?.kind == TrackKind.image) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && generation == _generation) {
+          unawaited(_prepareImage(track!, generation));
+        }
+      });
+    } else if (track?.kind == TrackKind.video || track?.kind == TrackKind.hls) {
       final player = VideoPlayerController.networkUrl(
         Uri.parse(track!.source),
         formatHint: track.kind == TrackKind.hls ? VideoFormat.hls : null,
@@ -199,6 +211,31 @@ class _PlaybackPaneState extends State<PlaybackPane> {
       });
       unawaited(_initializeVideo(player, generation));
     }
+  }
+
+  Future<void> _prepareImage(Track track, int generation) async {
+    var failed = false;
+    try {
+      await precacheImage(
+        NetworkImage(track.source),
+        context,
+        onError: (_, _) => failed = true,
+      ).timeout(const Duration(seconds: 15));
+    } on TimeoutException {
+      failed = true;
+    }
+    if (!mounted || generation != _generation) return;
+    if (failed) {
+      _move(failure: true);
+      return;
+    }
+    setState(() {
+      _displayedImage = track;
+      _imageReady = true;
+      _failures = 0;
+      if (!widget.pane.paused) _imageClock.start();
+    });
+    unawaited(_tick());
   }
 
   Future<void> _initializeYoutube(
@@ -355,9 +392,10 @@ class _PlaybackPaneState extends State<PlaybackPane> {
     if (_statusPending || track == null) return;
     final generation = _generation;
     if (_unavailable) {
-      widget.onSample(null);
+      if (_displayedImage == null) widget.onSample(null);
       return;
     }
+    if (_displayedImage != null && !_imageReady) return;
     if (track.kind == TrackKind.youtube &&
         _youtubeState == 'loading' &&
         !widget.pane.paused &&
@@ -441,7 +479,7 @@ class _PlaybackPaneState extends State<PlaybackPane> {
 
   @override
   Widget build(BuildContext context) {
-    final track = _track;
+    final track = _track?.kind == TrackKind.image ? _displayedImage : _track;
     if (_unavailable && track?.wide == true) {
       return const ColoredBox(
         color: Colors.black,
@@ -454,7 +492,7 @@ class _PlaybackPaneState extends State<PlaybackPane> {
         ),
       );
     }
-    if (track == null || _unavailable) {
+    if (track == null || (_unavailable && _displayedImage == null)) {
       return const ColoredBox(color: Colors.black);
     }
     final fit = switch (track.fit) {
@@ -481,23 +519,11 @@ class _PlaybackPaneState extends State<PlaybackPane> {
     final video = _video;
     final generation = _generation;
     final Widget media = switch (track.kind) {
-      TrackKind.image => Image.network(
-        track.source,
-        key: ValueKey(track.identity),
+      TrackKind.image => Image(
+        image: NetworkImage(track.source),
         fit: fit,
-        gaplessPlayback: true,
-        frameBuilder: (context, child, frame, synchronous) {
-          if ((frame != null || synchronous) &&
-              !_imageReady &&
-              generation == _generation) {
-            _imageReady = true;
-            _failures = 0;
-            if (!widget.pane.paused) _imageClock.start();
-          }
-          return child;
-        },
         errorBuilder: (context, error, stack) {
-          if (generation == _generation) _move(failure: true);
+          if (generation == _generation && _imageReady) _move(failure: true);
           return const SizedBox.expand();
         },
       ),
@@ -520,16 +546,23 @@ class _PlaybackPaneState extends State<PlaybackPane> {
       fit: StackFit.expand,
       children: [
         ClipRect(
-          child: Transform.rotate(
-            angle: track.rotation * math.pi / 180,
-            child: AnimatedSwitcher(
-              duration: transitionDuration,
-              switchInCurve: Curves.easeOutCubic,
-              switchOutCurve: Curves.easeInCubic,
-              transitionBuilder: (child, animation) =>
-                  _buildSlideTransition(child, animation, track.transitionStyle),
-              child: SizedBox.expand(
-                key: ValueKey(track.identity),
+          child: AnimatedSwitcher(
+            duration: transitionDuration,
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, animation) => _buildSlideTransition(
+              child,
+              child.key is _ImageSlideKey
+                  ? _ImageEntranceAnimation(animation)
+                  : animation,
+              track.transitionStyle,
+            ),
+            child: SizedBox.expand(
+              key: track.kind == TrackKind.image
+                  ? _ImageSlideKey(track.identity)
+                  : ValueKey(track.identity),
+              child: Transform.rotate(
+                angle: track.rotation * math.pi / 180,
                 child: media,
               ),
             ),
@@ -690,10 +723,7 @@ class _PlaybackPaneState extends State<PlaybackPane> {
         return FadeTransition(
           opacity: animation,
           child: ScaleTransition(
-            scale: CurvedAnimation(
-              parent: animation,
-              curve: Curves.elasticOut,
-            ),
+            scale: CurvedAnimation(parent: animation, curve: Curves.elasticOut),
             child: child,
           ),
         );
@@ -748,4 +778,21 @@ class _PlaybackPaneState extends State<PlaybackPane> {
         );
     }
   }
+}
+
+class _ImageSlideKey extends ValueKey<String> {
+  const _ImageSlideKey(super.value);
+}
+
+class _ImageEntranceAnimation extends Animation<double>
+    with AnimationWithParentMixin<double> {
+  _ImageEntranceAnimation(this.parent);
+
+  @override
+  final Animation<double> parent;
+
+  // Keep the outgoing photo opaque behind the incoming transition.
+  @override
+  double get value =>
+      parent.status == AnimationStatus.reverse ? 1 : parent.value;
 }

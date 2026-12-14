@@ -96,6 +96,26 @@ function mediaUrl(track: PlaybackTrack): string | null {
   }
 }
 
+type PreviewImage = { url: string; title: string; style: CSSProperties };
+
+function ImageMirror({ url, title, style }: PreviewImage) {
+  const [visible, setVisible] = useState<PreviewImage | null>(null);
+  const incoming = { url, title, style };
+  const images = visible && visible.url !== url ? [visible, incoming] : [incoming];
+  return <div className="relative h-full w-full">
+    {images.map(image => <img
+      key={image.url}
+      className="absolute inset-0 h-full w-full"
+      style={{ ...image.style, visibility: image.url === visible?.url ? 'visible' : 'hidden' }}
+      src={image.url}
+      alt={image.title}
+      onLoad={() => {
+        if (image.url === url) setVisible(incoming);
+      }}
+    />)}
+  </div>;
+}
+
 export default function TvPlaybackPreview({ report, sampledAt, fallbackUrl, split, controls }: {
   report: PlaybackReport | null; sampledAt: number; fallbackUrl: string | null;
   split: boolean; controls: (region: PlaybackRegion) => ReactNode;
@@ -119,7 +139,7 @@ export default function TvPlaybackPreview({ report, sampledAt, fallbackUrl, spli
       return <section key={region} className={`flex min-h-0 w-full flex-col ${fixedHeight ? 'shrink-0' : 'flex-1'} ${regions.length === 2 && region === 'top' ? 'border-b border-zinc-800' : ''}`}>
         <div className={`min-h-0 overflow-hidden ${fixedHeight ? 'aspect-video' : 'flex-1'}`}>
         {track && youtube && <div className="flex h-full items-center"><div className="aspect-video w-full"><YoutubeMirror key={track.media} track={track} sampledAt={sampledAt} /></div></div>}
-        {track?.kind === 'image' && url && <img className="h-full w-full" style={style} src={url} alt={track.title} />}
+        {track?.kind === 'image' && url && <ImageMirror url={url} title={track.title} style={style} />}
         {track && (track.kind === 'video' || track.kind === 'hls') && url && <VideoMirror key={url} track={track} sampledAt={sampledAt} url={url} style={style} />}
           {(!track || (!youtube && !url)) && <div className="grid h-full place-items-center p-3 text-xs text-zinc-400">{track?.title ?? 'Waiting for TV playback'}</div>}
         </div>
