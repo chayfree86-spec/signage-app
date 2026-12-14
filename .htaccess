@@ -1,0 +1,10 @@
+Options -MultiViews
+RewriteEngine On
+
+# Block direct web access to source, config, and repository internals
+RewriteRule ^(\.git|\.github|backend|frontend|tv-player)(/|$) - [F,L]
+RewriteRule ^\. - [F,L]
+
+# Route root site and API traffic into the built dist/ bundle
+RewriteCond %{REQUEST_URI} !^/dist/
+RewriteRule ^(.*)$ dist/$1 [L]
